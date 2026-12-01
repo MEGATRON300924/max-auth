@@ -13,7 +13,7 @@ export const subscriptionController = {
     try {
       const userId = req.user!.sub;
       const [user, subscription] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { subscriptionTier: true } }),
+        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true } }),
         prisma.subscription.findFirst({
           where: { userId, status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
           orderBy: { createdAt: "desc" },
@@ -24,8 +24,12 @@ export const subscriptionController = {
         })
       ]);
       if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
-      const tier = subscription?.status === "ACTIVE" || subscription?.status === "CANCEL_AT_PERIOD_END"
-        ? subscription.tier : user.subscriptionTier;
+      // The primary MAX ecosystem owner has a permanent MAX One entitlement.
+      // This owner override intentionally takes precedence over any billing record.
+      const tier = user.username.toLowerCase() === "zionopaaje"
+        ? "ONE"
+        : subscription?.status === "ACTIVE" || subscription?.status === "CANCEL_AT_PERIOD_END"
+          ? subscription.tier : user.subscriptionTier;
       const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
