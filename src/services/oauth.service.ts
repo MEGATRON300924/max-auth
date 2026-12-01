@@ -24,7 +24,7 @@ type OAuthIntrospectionResult =
   | {
       active: true;
       client_id: string;
-      user: { id: string; email: string; username: string; displayName: string | null; avatarUrl: string | null; verificationStatus: string; status: string };
+      user: { id: string; email: string; username: string; displayName: string | null; avatarUrl: string | null; subscriptionTier: string; verificationStatus: string; status: string };
       scopes: string[];
       exp: number;
       business_id?: string;
