@@ -317,7 +317,7 @@ export const paystackService = {
         const code = data.subscription_code;
         if (typeof code === "string") {
           await prisma.subscription.updateMany({
-            where: { providerSubscriptionCode: code },
+            where: { providerSubscriptionCode: code, environment },
             data: { cancelAtPeriodEnd: false, status: "CANCELLED" },
           });
         }
@@ -327,7 +327,7 @@ export const paystackService = {
         const code = data.subscription?.subscription_code || data.subscription_code;
         if (typeof code === "string") {
           await prisma.subscription.updateMany({
-            where: { providerSubscriptionCode: code },
+            where: { providerSubscriptionCode: code, environment },
             data: { status: "PAST_DUE" },
           });
         }
