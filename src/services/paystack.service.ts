@@ -209,7 +209,7 @@ export const paystackService = {
       const existing = subscriptionCode
         ? await tx.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionCode } })
         : await tx.subscription.findFirst({
-            where: { userId: payment.userId, provider: "PAYSTACK", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+            where: { userId: payment.userId, provider: "PAYSTACK", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END", "PENDING"] } },
             orderBy: { createdAt: "desc" },
           });
       const subscriptionData = {
