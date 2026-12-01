@@ -95,7 +95,7 @@ async function paystackRequest<T>(path: string, init?: RequestInit): Promise<T> 
 
 export const paystackService = {
   async initializeCheckout(userId: string, planCode: string) {
-    if (!(planCode in PLAN_CODES)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
+    if (!Object.prototype.hasOwnProperty.call(PLAN_CODES, planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
     const tier = planCode as MaxPaidPlanCode;
     const plan = MAX_PLAN_CATALOG[tier];
     const paystackPlanCode = PLAN_CODES[tier];
