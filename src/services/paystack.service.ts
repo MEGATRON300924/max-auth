@@ -126,7 +126,7 @@ async function paystackRequest<T>(path: string, init?: RequestInit, environment:
 
 export const paystackService = {
   async initializeCheckout(userId: string, planCode: string) {
-    if (!Object.prototype.hasOwnProperty.call(PLAN_CODES, planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
+    if (!Object.prototype.hasOwnProperty.call(planCodes(await currentBillingEnvironment()), planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
     const tier = planCode as MaxPaidPlanCode;
     const plan = MAX_PLAN_CATALOG[tier];
     const environment = await currentBillingEnvironment();
@@ -244,9 +244,9 @@ export const paystackService = {
       }
 
       const existing = subscriptionCode
-        ? await tx.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionCode } })
+        ? await tx.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionCode, environment } })
         : await tx.subscription.findFirst({
-            where: { userId: payment.userId, provider: "PAYSTACK", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END", "PENDING"] } },
+            where: { userId: payment.userId, provider: "PAYSTACK", environment, status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END", "PENDING"] } },
             orderBy: { createdAt: "desc" },
           });
       const subscriptionData = {
@@ -282,7 +282,7 @@ export const paystackService = {
         if (typeof email === "string" && typeof code === "string" && tier) {
           const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
           if (user) {
-            const existing = await prisma.subscription.findFirst({ where: { providerSubscriptionCode: code } });
+            const existing = await prisma.subscription.findFirst({ where: { providerSubscriptionCode: code, environment } });
             const subscriptionData = {
               tier,
               billingInterval: "monthly",
