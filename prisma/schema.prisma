@@ -15,8 +15,11 @@ datasource db {
 
 enum SubscriptionTier {
   FREE
+  STUDENT
   PLUS
   PRO
+  ULTRA
+  ONE
   BUSINESS
   ENTERPRISE
 }
@@ -171,6 +174,8 @@ model User {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
+  subscriptions       Subscription[]
+  billingPayments     BillingPayment[]
   sessions            Session[]
   devices             Device[]
   loginHistory        LoginHistory[]
@@ -841,4 +846,45 @@ model AdminBroadcastRecipient {
   @@unique([broadcastId, userId])
   @@index([userId, createdAt])
   @@map("admin_broadcast_recipients")
+}
+
+
+model Subscription {
+  id                       String   @id @default(uuid()) @db.Uuid
+  userId                   String   @db.Uuid
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier                     SubscriptionTier
+  billingInterval          String   @default("monthly")
+  status                   String   @default("PENDING")
+  provider                 String   @default("PAYSTACK")
+  providerCustomerCode     String?
+  providerSubscriptionCode String?  @unique
+  currentPeriodStart       DateTime?
+  currentPeriodEnd         DateTime?
+  cancelAtPeriodEnd        Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  @@index([userId, status])
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model BillingPayment {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String   @default("PAYSTACK")
+  providerReference String   @unique
+  amountMinor       Int
+  currency          String   @default("NGN")
+  tier              SubscriptionTier
+  billingInterval   String   @default("monthly")
+  status            String   @default("PENDING")
+  checkoutUrl       String?
+  paidAt            DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("billing_payments")
 }
