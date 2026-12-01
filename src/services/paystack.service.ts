@@ -235,6 +235,30 @@ export const paystackService = {
   async handleWebhook(event: PaystackWebhookEvent) {
     const data = event.data ?? {};
     switch (event.event) {
+      case "subscription.create": {
+        const email = data.customer?.email || data.email;
+        const code = data.subscription_code;
+        const planCode = data.plan?.plan_code;
+        const tier = (Object.entries(PLAN_CODES).find(([, value]) => value === planCode)?.[0]) as MaxPaidPlanCode | undefined;
+        if (typeof email === "string" && typeof code === "string" && tier) {
+          const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+          if (user) {
+            const existing = await prisma.subscription.findFirst({ where: { providerSubscriptionCode: code } });
+            const subscriptionData = {
+              tier,
+              billingInterval: "monthly",
+              status: "PENDING",
+              provider: "PAYSTACK",
+              providerCustomerCode: data.customer?.customer_code || null,
+              providerSubscriptionCode: code,
+              ...(data.next_payment_date ? { currentPeriodEnd: new Date(data.next_payment_date) } : {}),
+            };
+            if (existing) await prisma.subscription.update({ where: { id: existing.id }, data: subscriptionData });
+            else await prisma.subscription.create({ data: { userId: user.id, ...subscriptionData } });
+          }
+        }
+        break;
+      }
       case "charge.success": {
         if (typeof data.reference === "string") await this.verifyAndActivate(data.reference, data);
         break;
