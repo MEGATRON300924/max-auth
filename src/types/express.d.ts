@@ -5,6 +5,7 @@ declare global {
     interface Request {
       user?: AccessTokenPayload;
       requestId?: string;
+      rawBody?: Buffer;
     }
   }
 }

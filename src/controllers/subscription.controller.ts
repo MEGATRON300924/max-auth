@@ -2,11 +2,49 @@ import { Request, Response, NextFunction } from "express";
 import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
 import { MAX_PLAN_CATALOG } from "../config/planCatalog";
+import { paystackService, verifyPaystackWebhookSignature } from "../services/paystack.service";
 
 export const subscriptionController = {
   async plans(_req: Request, res: Response) {
     res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
     return ok(res, { plans: Object.values(MAX_PLAN_CATALOG) });
+  },
+
+
+  async checkout(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { planCode, currency = "NGN", provider = "PAYSTACK" } = req.body ?? {};
+      if (provider !== "PAYSTACK" || currency !== "NGN" || typeof planCode !== "string") {
+        return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Choose a supported MAX plan and pay in NGN with Paystack." } });
+      }
+      const checkout = await paystackService.initializeCheckout(req.user!.sub, planCode);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, checkout, 201);
+    } catch (error) { return next(error); }
+  },
+
+  async callback(req: Request, res: Response, next: NextFunction) {
+    try {
+      const reference = typeof req.query.reference === "string" ? req.query.reference : "";
+      await paystackService.verifyAndActivate(reference);
+      return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=success");
+    } catch (error) {
+      // The webhook remains the primary activation signal; the callback is a
+      // server-side verification fallback and never trusts a browser status flag.
+      return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=pending");
+    }
+  },
+
+  async paystackWebhook(req: Request, res: Response, next: NextFunction) {
+    try {
+      const valid = verifyPaystackWebhookSignature(req.rawBody, {
+        paystackSignature: req.get("paystack-signature") || undefined,
+        legacySignature: req.get("x-paystack-signature") || undefined,
+      });
+      if (!valid) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
+      await paystackService.handleWebhook(req.body);
+      return res.sendStatus(200);
+    } catch (error) { return next(error); }
   },
 
   async me(req: Request, res: Response, next: NextFunction) {
@@ -15,7 +53,7 @@ export const subscriptionController = {
       const [user, subscription] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true } }),
         prisma.subscription.findFirst({
-          where: { userId, status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+          where: { userId },
           orderBy: { createdAt: "desc" },
           select: {
             tier: true, billingInterval: true, status: true, provider: true,
@@ -26,10 +64,17 @@ export const subscriptionController = {
       if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
       // The primary MAX ecosystem owner has a permanent MAX One entitlement.
       // This owner override intentionally takes precedence over any billing record.
+      const subscriptionPeriodIsValid = !!subscription?.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
+      const subscriptionIsEntitled = subscription?.status === "ACTIVE" ||
+        subscription?.status === "CANCEL_AT_PERIOD_END" ||
+        (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
       const tier = user.username.toLowerCase() === "zionopaaje"
         ? "ONE"
-        : subscription?.status === "ACTIVE" || subscription?.status === "CANCEL_AT_PERIOD_END"
-          ? subscription.tier : user.subscriptionTier;
+        : subscription?.provider === "PAYSTACK"
+          ? subscriptionIsEntitled
+            ? subscription.tier
+            : user.subscriptionTier === subscription.tier ? "FREE" : user.subscriptionTier
+          : subscriptionIsEntitled ? subscription!.tier : user.subscriptionTier;
       const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {

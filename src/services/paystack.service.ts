@@ -1,0 +1,301 @@
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { prisma } from "../database/prisma";
+import { env } from "../config/env";
+import { MAX_PLAN_CATALOG, MaxPaidPlanCode } from "../config/planCatalog";
+import { AppError } from "../utils/AppError";
+
+type PaystackEnvelope<T> = { status: boolean; message?: string; data: T };
+type PaystackTransaction = {
+  reference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  paid_at?: string | null;
+  metadata?: Record<string, unknown> | null;
+  customer?: { customer_code?: string; email?: string } | null;
+  subscription?: { subscription_code?: string; next_payment_date?: string | null } | null;
+  subscription_code?: string;
+};
+type PaystackWebhookEvent = { event?: string; data?: Record<string, any> };
+
+const PLAN_CODES: Record<MaxPaidPlanCode, string> = {
+  STUDENT: env.PAYSTACK_PLAN_STUDENT,
+  PLUS: env.PAYSTACK_PLAN_PLUS,
+  PRO: env.PAYSTACK_PLAN_PRO,
+  ULTRA: env.PAYSTACK_PLAN_ULTRA,
+  ONE: env.PAYSTACK_PLAN_ONE,
+};
+
+function secretKey() {
+  if (!env.PAYSTACK_SECRET_KEY) throw AppError.conflict("Paystack is not configured on MAX Auth yet.", "PAYSTACK_NOT_CONFIGURED");
+  return env.PAYSTACK_SECRET_KEY;
+}
+
+function safeHexEqual(expected: Buffer, suppliedHex: string) {
+  if (!/^[0-9a-f]{128}$/i.test(suppliedHex)) return false;
+  const supplied = Buffer.from(suppliedHex, "hex");
+  return supplied.length === expected.length && timingSafeEqual(expected, supplied);
+}
+
+export function verifyPaystackWebhookSignature(rawBody: Buffer | undefined, headers: {
+  paystackSignature?: string;
+  legacySignature?: string;
+}, now = Math.floor(Date.now() / 1000)) {
+  if (!Buffer.isBuffer(rawBody)) return false;
+
+  // New signing-secret format: Paystack-Signature: t=<unix>,v1=<key-id>:<hex>
+  if (headers.paystackSignature && env.PAYSTACK_WEBHOOK_SECRET) {
+    let timestamp: number | null = null;
+    const signatures: string[] = [];
+    for (const part of headers.paystackSignature.split(",")) {
+      const separator = part.indexOf("=");
+      if (separator < 0) continue;
+      const key = part.slice(0, separator).trim();
+      const value = part.slice(separator + 1).trim();
+      if (key === "t") {
+        if (timestamp !== null || !/^\\d+$/.test(value)) return false;
+        timestamp = Number(value);
+      } else if (key === "v1") {
+        const colon = value.indexOf(":");
+        if (colon > 0) signatures.push(value.slice(colon + 1));
+      }
+    }
+    if (timestamp === null || Math.abs(now - timestamp) > 300 || signatures.length === 0) return false;
+    const expected = createHmac("sha512", env.PAYSTACK_WEBHOOK_SECRET)
+      .update(String(timestamp) + ".")
+      .update(rawBody)
+      .digest();
+    return signatures.some((signature) => safeHexEqual(expected, signature));
+  }
+
+  // Legacy format remains supported while the Paystack API secret key is active.
+  if (headers.legacySignature && env.PAYSTACK_SECRET_KEY) {
+    const expected = createHmac("sha512", env.PAYSTACK_SECRET_KEY).update(rawBody).digest();
+    return safeHexEqual(expected, headers.legacySignature);
+  }
+  return false;
+}
+
+async function paystackRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`https://api.paystack.co${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${secretKey()}`,
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+    signal: AbortSignal.timeout(12_000),
+  });
+  const payload = await response.json() as PaystackEnvelope<T>;
+  if (!response.ok || !payload.status) {
+    throw AppError.conflict(payload.message || "Paystack could not complete the request.", "PAYSTACK_REQUEST_FAILED");
+  }
+  return payload.data;
+}
+
+export const paystackService = {
+  async initializeCheckout(userId: string, planCode: string) {
+    if (!Object.prototype.hasOwnProperty.call(PLAN_CODES, planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
+    const tier = planCode as MaxPaidPlanCode;
+    const plan = MAX_PLAN_CATALOG[tier];
+    const paystackPlanCode = PLAN_CODES[tier];
+    if (!paystackPlanCode) throw AppError.conflict("The selected Paystack plan is not configured.", "PAYSTACK_PLAN_NOT_CONFIGURED");
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, username: true, status: true, subscriptionTier: true },
+    });
+    if (!user || user.status !== "ACTIVE") throw AppError.unauthorized("An active MAX Auth account is required.");
+
+    const reference = `MAX${Date.now()}${randomBytes(10).toString("hex")}`;
+    const amountMinor = plan.monthly.NGN * 100;
+    await prisma.billingPayment.create({
+      data: {
+        userId,
+        provider: "PAYSTACK",
+        providerReference: reference,
+        amountMinor,
+        currency: "NGN",
+        tier,
+        billingInterval: "monthly",
+        status: "PENDING",
+      },
+    });
+
+    try {
+      const data = await paystackRequest<{
+        authorization_url: string;
+        access_code: string;
+        reference: string;
+      }>("/transaction/initialize", {
+        method: "POST",
+        body: JSON.stringify({
+          email: user.email,
+          amount: amountMinor,
+          currency: "NGN",
+          reference,
+          plan: paystackPlanCode,
+          callback_url: env.PAYSTACK_CALLBACK_URL,
+          metadata: {
+            product: "MAX_AI",
+            userId,
+            username: user.username,
+            planCode: tier,
+            billingInterval: "monthly",
+          },
+        }),
+      });
+      if (!data.authorization_url || data.reference !== reference) {
+        throw AppError.conflict("Paystack returned an invalid checkout response.", "PAYSTACK_INVALID_RESPONSE");
+      }
+      await prisma.billingPayment.update({
+        where: { providerReference: reference },
+        data: { checkoutUrl: data.authorization_url },
+      });
+      return { authorizationUrl: data.authorization_url, reference };
+    } catch (error) {
+      await prisma.billingPayment.update({
+        where: { providerReference: reference },
+        data: { status: "FAILED" },
+      }).catch(() => undefined);
+      throw error;
+    }
+  },
+
+  async verifyAndActivate(reference: string, webhookData?: Record<string, any>) {
+    if (!/^[A-Za-z0-9.=\\-]{8,100}$/.test(reference)) throw AppError.badRequest("Invalid payment reference.");
+    const payment = await prisma.billingPayment.findUnique({ where: { providerReference: reference } });
+    if (!payment) throw AppError.notFound("MAX payment reference not found.", "PAYMENT_NOT_FOUND");
+    if (payment.status === "SUCCESS") return { activated: true, alreadyProcessed: true };
+
+    const verified = await paystackRequest<PaystackTransaction>(
+      `/transaction/verify/${encodeURIComponent(reference)}`,
+      { method: "GET" },
+    );
+    if (verified.reference !== reference || verified.status !== "success" ||
+        verified.currency !== payment.currency || verified.amount !== payment.amountMinor) {
+      throw AppError.conflict("The payment could not be verified against the expected MAX plan and amount.", "PAYMENT_VERIFICATION_FAILED");
+    }
+    const metadata = verified.metadata ?? {};
+    if (metadata.userId && metadata.userId !== payment.userId) {
+      throw AppError.conflict("The verified payment does not match this MAX account.", "PAYMENT_ACCOUNT_MISMATCH");
+    }
+    if (metadata.planCode && metadata.planCode !== payment.tier) {
+      throw AppError.conflict("The verified payment does not match the selected MAX plan.", "PAYMENT_PLAN_MISMATCH");
+    }
+
+    const paidAt = verified.paid_at ? new Date(verified.paid_at) : new Date();
+    const periodEnd = verified.subscription?.next_payment_date
+      ? new Date(verified.subscription.next_payment_date)
+      : new Date(paidAt);
+    if (!verified.subscription?.next_payment_date) periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
+    const subscriptionCode = webhookData?.subscription?.subscription_code
+      || webhookData?.subscription_code
+      || verified.subscription?.subscription_code
+      || verified.subscription_code
+      || null;
+    const customerCode = verified.customer?.customer_code || webhookData?.customer?.customer_code || null;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.billingPayment.update({
+        where: { providerReference: reference },
+        data: { status: "SUCCESS", paidAt },
+      });
+      await tx.user.update({
+        where: { id: payment.userId },
+        data: { subscriptionTier: payment.tier },
+      });
+
+      const existing = subscriptionCode
+        ? await tx.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionCode } })
+        : await tx.subscription.findFirst({
+            where: { userId: payment.userId, provider: "PAYSTACK", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END", "PENDING"] } },
+            orderBy: { createdAt: "desc" },
+          });
+      const subscriptionData = {
+        tier: payment.tier,
+        billingInterval: "monthly",
+        status: "ACTIVE",
+        provider: "PAYSTACK",
+        providerCustomerCode: customerCode,
+        ...(subscriptionCode ? { providerSubscriptionCode: subscriptionCode } : {}),
+        currentPeriodStart: paidAt,
+        currentPeriodEnd: periodEnd,
+        cancelAtPeriodEnd: false,
+      };
+      if (existing) {
+        await tx.subscription.update({ where: { id: existing.id }, data: subscriptionData });
+      } else {
+        await tx.subscription.create({ data: { userId: payment.userId, ...subscriptionData } });
+      }
+    });
+    return { activated: true, alreadyProcessed: false };
+  },
+
+  async handleWebhook(event: PaystackWebhookEvent) {
+    const data = event.data ?? {};
+    switch (event.event) {
+      case "subscription.create": {
+        const email = data.customer?.email || data.email;
+        const code = data.subscription_code;
+        const planCode = data.plan?.plan_code;
+        const tier = (Object.entries(PLAN_CODES).find(([, value]) => value === planCode)?.[0]) as MaxPaidPlanCode | undefined;
+        if (typeof email === "string" && typeof code === "string" && tier) {
+          const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+          if (user) {
+            const existing = await prisma.subscription.findFirst({ where: { providerSubscriptionCode: code } });
+            const subscriptionData = {
+              tier,
+              billingInterval: "monthly",
+              status: "PENDING",
+              provider: "PAYSTACK",
+              providerCustomerCode: data.customer?.customer_code || null,
+              providerSubscriptionCode: code,
+              ...(data.next_payment_date ? { currentPeriodEnd: new Date(data.next_payment_date) } : {}),
+            };
+            if (existing) await prisma.subscription.update({ where: { id: existing.id }, data: { providerCustomerCode: subscriptionData.providerCustomerCode } });
+            else await prisma.subscription.create({ data: { userId: user.id, ...subscriptionData } });
+          }
+        }
+        break;
+      }
+      case "charge.success": {
+        if (typeof data.reference === "string") await this.verifyAndActivate(data.reference, data);
+        break;
+      }
+      case "subscription.not_renew": {
+        const code = data.subscription_code;
+        if (typeof code === "string") {
+          await prisma.subscription.updateMany({
+            where: { providerSubscriptionCode: code },
+            data: { cancelAtPeriodEnd: true, status: "CANCEL_AT_PERIOD_END" },
+          });
+        }
+        break;
+      }
+      case "subscription.disable": {
+        const code = data.subscription_code;
+        if (typeof code === "string") {
+          await prisma.subscription.updateMany({
+            where: { providerSubscriptionCode: code },
+            data: { cancelAtPeriodEnd: false, status: "CANCELLED" },
+          });
+        }
+        break;
+      }
+      case "invoice.payment_failed": {
+        const code = data.subscription?.subscription_code || data.subscription_code;
+        if (typeof code === "string") {
+          await prisma.subscription.updateMany({
+            where: { providerSubscriptionCode: code },
+            data: { status: "PAST_DUE" },
+          });
+        }
+        break;
+      }
+      default:
+        // Acknowledge other valid Paystack events without changing entitlements.
+        break;
+    }
+  },
+};
