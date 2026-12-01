@@ -11,6 +11,7 @@ import { mailService } from "../services/mail.service";
 import { env } from "../config/env";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
+import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 
 const router = Router();
 
@@ -220,5 +221,34 @@ router.put("/users/:userId/spotify/player/play", internalSpotifyController.play)
 router.put("/users/:userId/spotify/player/pause", internalSpotifyController.pause);
 router.post("/users/:userId/spotify/player/next", internalSpotifyController.next);
 router.post("/users/:userId/spotify/player/previous", internalSpotifyController.previous);
+
+router.get("/users/:userId/subscription-entitlements", async (req, res, next) => {
+  try {
+    const userId = req.params.userId;
+    const [user, subscription] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { subscriptionTier: true, status: true } }),
+      prisma.subscription.findFirst({
+        where: { userId, status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END"] } },
+        orderBy: { createdAt: "desc" },
+        select: { tier: true, status: true, currentPeriodEnd: true, cancelAtPeriodEnd: true }
+      })
+    ]);
+    if (!user || user.status !== "ACTIVE") {
+      return res.status(404).json({ success: false, error: { code: "ACTIVE_USER_NOT_FOUND", message: "Active MAX Auth user not found." } });
+    }
+    const tier = subscription?.tier ?? user.subscriptionTier;
+    const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, {
+      userId,
+      tier,
+      limits: plan.limits,
+      features: plan.features,
+      subscriptionStatus: subscription?.status ?? "FREE",
+      currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
+      cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false
+    });
+  } catch (error) { next(error); }
+});
 
 export default router;
