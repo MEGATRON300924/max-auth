@@ -238,10 +238,6 @@ export const adminController = {
         if (!env.PAYSTACK_TEST_SECRET_KEY.startsWith("sk_test_")) {
           throw AppError.conflict("PAYSTACK_TEST_SECRET_KEY must be a Paystack test-mode secret key beginning with sk_test_.", "INVALID_PAYSTACK_TEST_KEY");
         }
-        const missing = [
-          !env.PAYSTACK_TEST_SECRET_KEY && "PAYSTACK_TEST_SECRET_KEY",
-        ].filter(Boolean);
-        if (missing.length) throw AppError.conflict(`Configure the Paystack test environment variables before enabling Test Mode: ${missing.join(", ")}.`, "PAYSTACK_TEST_CONFIGURATION_INCOMPLETE");
       }
       await prisma.systemSetting.upsert({
         where: { key: "paystack_test_mode_enabled" },
