@@ -72,7 +72,7 @@ router.get("/identity/discord/:providerAccountId", authenticateMaxServiceToken, 
     const account = await prisma.connectedAccount.findUnique({
       where: { provider_providerAccountId: { provider: "DISCORD", providerAccountId } },
       select: {
-        user: { select: { id: true, username: true, displayName: true, avatarUrl: true, status: true } }
+        user: { select: { id: true, username: true, displayName: true, avatarUrl: true, country: true, status: true } }
       }
     });
     if (!account || account.user.status !== "ACTIVE") {
@@ -136,7 +136,8 @@ router.get("/users/:userId/profile", async (req, res, next) => {
         userId: user.id,
         username: user.username,
         displayName: user.displayName?.trim() || user.username,
-        avatarUrl: user.avatarUrl
+        avatarUrl: user.avatarUrl,
+        country: user.country
       }
     });
   } catch (error) { next(error); }
