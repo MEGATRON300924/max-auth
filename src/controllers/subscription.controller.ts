@@ -53,7 +53,7 @@ export const subscriptionController = {
       const [user, subscription] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true } }),
         prisma.subscription.findFirst({
-          where: { userId, status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+          where: { userId },
           orderBy: { createdAt: "desc" },
           select: {
             tier: true, billingInterval: true, status: true, provider: true,
@@ -64,10 +64,17 @@ export const subscriptionController = {
       if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
       // The primary MAX ecosystem owner has a permanent MAX One entitlement.
       // This owner override intentionally takes precedence over any billing record.
+      const subscriptionPeriodIsValid = !!subscription?.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
+      const subscriptionIsEntitled = subscription?.status === "ACTIVE" ||
+        subscription?.status === "CANCEL_AT_PERIOD_END" ||
+        (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
       const tier = user.username.toLowerCase() === "zionopaaje"
         ? "ONE"
-        : subscription?.status === "ACTIVE" || subscription?.status === "CANCEL_AT_PERIOD_END"
-          ? subscription.tier : user.subscriptionTier;
+        : subscription?.provider === "PAYSTACK"
+          ? subscriptionIsEntitled
+            ? subscription.tier
+            : user.subscriptionTier === subscription.tier ? "FREE" : user.subscriptionTier
+          : subscriptionIsEntitled ? subscription!.tier : user.subscriptionTier;
       const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
