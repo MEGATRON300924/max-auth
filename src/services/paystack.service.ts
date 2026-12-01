@@ -18,17 +18,33 @@ type PaystackTransaction = {
 };
 type PaystackWebhookEvent = { event?: string; data?: Record<string, any> };
 
-const PLAN_CODES: Record<MaxPaidPlanCode, string> = {
-  STUDENT: env.PAYSTACK_PLAN_STUDENT,
-  PLUS: env.PAYSTACK_PLAN_PLUS,
-  PRO: env.PAYSTACK_PLAN_PRO,
-  ULTRA: env.PAYSTACK_PLAN_ULTRA,
-  ONE: env.PAYSTACK_PLAN_ONE,
-};
+type BillingEnvironment = "LIVE" | "TEST";
 
-function secretKey() {
-  if (!env.PAYSTACK_SECRET_KEY) throw AppError.conflict("Paystack is not configured on MAX Auth yet.", "PAYSTACK_NOT_CONFIGURED");
-  return env.PAYSTACK_SECRET_KEY;
+function planCodes(environment: BillingEnvironment): Record<MaxPaidPlanCode, string> {
+  return environment === "TEST" ? {
+    STUDENT: env.PAYSTACK_TEST_PLAN_STUDENT,
+    PLUS: env.PAYSTACK_TEST_PLAN_PLUS,
+    PRO: env.PAYSTACK_TEST_PLAN_PRO,
+    ULTRA: env.PAYSTACK_TEST_PLAN_ULTRA,
+    ONE: env.PAYSTACK_TEST_PLAN_ONE,
+  } : {
+    STUDENT: env.PAYSTACK_PLAN_STUDENT,
+    PLUS: env.PAYSTACK_PLAN_PLUS,
+    PRO: env.PAYSTACK_PLAN_PRO,
+    ULTRA: env.PAYSTACK_PLAN_ULTRA,
+    ONE: env.PAYSTACK_PLAN_ONE,
+  };
+}
+
+function secretKey(environment: BillingEnvironment = "LIVE") {
+  const key = environment === "TEST" ? env.PAYSTACK_TEST_SECRET_KEY : env.PAYSTACK_SECRET_KEY;
+  if (!key) throw AppError.conflict(`Paystack ${environment.toLowerCase()} credentials are not configured on MAX Auth yet.`, "PAYSTACK_NOT_CONFIGURED");
+  return key;
+}
+
+async function currentBillingEnvironment(): Promise<BillingEnvironment> {
+  const setting = await prisma.systemSetting.findUnique({ where: { key: "paystack_test_mode_enabled" } });
+  return setting?.value === true ? "TEST" : "LIVE";
 }
 
 function safeHexEqual(expected: Buffer, suppliedHex: string) {
@@ -37,14 +53,12 @@ function safeHexEqual(expected: Buffer, suppliedHex: string) {
   return supplied.length === expected.length && timingSafeEqual(expected, supplied);
 }
 
-export function verifyPaystackWebhookSignature(rawBody: Buffer | undefined, headers: {
-  paystackSignature?: string;
-  legacySignature?: string;
-}, now = Math.floor(Date.now() / 1000)) {
-  if (!Buffer.isBuffer(rawBody)) return false;
+function verifySignatureForEnvironment(rawBody: Buffer, headers: { paystackSignature?: string; legacySignature?: string }, environment: BillingEnvironment, now: number) {
+  const webhookSecret = environment === "TEST" ? env.PAYSTACK_TEST_WEBHOOK_SECRET : env.PAYSTACK_WEBHOOK_SECRET;
+  const apiSecret = environment === "TEST" ? env.PAYSTACK_TEST_SECRET_KEY : env.PAYSTACK_SECRET_KEY;
 
   // New signing-secret format: Paystack-Signature: t=<unix>,v1=<key-id>:<hex>
-  if (headers.paystackSignature && env.PAYSTACK_WEBHOOK_SECRET) {
+  if (headers.paystackSignature && webhookSecret) {
     let timestamp: number | null = null;
     const signatures: string[] = [];
     for (const part of headers.paystackSignature.split(",")) {
@@ -61,7 +75,7 @@ export function verifyPaystackWebhookSignature(rawBody: Buffer | undefined, head
       }
     }
     if (timestamp === null || Math.abs(now - timestamp) > 300 || signatures.length === 0) return false;
-    const expected = createHmac("sha512", env.PAYSTACK_WEBHOOK_SECRET)
+    const expected = createHmac("sha512", webhookSecret)
       .update(String(timestamp) + ".")
       .update(rawBody)
       .digest();
@@ -69,18 +83,35 @@ export function verifyPaystackWebhookSignature(rawBody: Buffer | undefined, head
   }
 
   // Legacy format remains supported while the Paystack API secret key is active.
-  if (headers.legacySignature && env.PAYSTACK_SECRET_KEY) {
-    const expected = createHmac("sha512", env.PAYSTACK_SECRET_KEY).update(rawBody).digest();
+  if (headers.legacySignature && apiSecret) {
+    const expected = createHmac("sha512", apiSecret).update(rawBody).digest();
     return safeHexEqual(expected, headers.legacySignature);
   }
   return false;
 }
 
-async function paystackRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export function identifyPaystackWebhookEnvironment(rawBody: Buffer | undefined, headers: {
+  paystackSignature?: string;
+  legacySignature?: string;
+}, now = Math.floor(Date.now() / 1000)): BillingEnvironment | null {
+  if (!Buffer.isBuffer(rawBody)) return null;
+  if (verifySignatureForEnvironment(rawBody, headers, "TEST", now)) return "TEST";
+  if (verifySignatureForEnvironment(rawBody, headers, "LIVE", now)) return "LIVE";
+  return null;
+}
+
+export function verifyPaystackWebhookSignature(rawBody: Buffer | undefined, headers: {
+  paystackSignature?: string;
+  legacySignature?: string;
+}, now = Math.floor(Date.now() / 1000)) {
+  return identifyPaystackWebhookEnvironment(rawBody, headers, now) !== null;
+}
+
+async function paystackRequest<T>(path: string, init?: RequestInit, environment: BillingEnvironment = "LIVE"): Promise<T> {
   const response = await fetch(`https://api.paystack.co${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${secretKey()}`,
+      Authorization: `Bearer ${secretKey(environment)}`,
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
     },
@@ -98,7 +129,8 @@ export const paystackService = {
     if (!Object.prototype.hasOwnProperty.call(PLAN_CODES, planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
     const tier = planCode as MaxPaidPlanCode;
     const plan = MAX_PLAN_CATALOG[tier];
-    const paystackPlanCode = PLAN_CODES[tier];
+    const environment = await currentBillingEnvironment();
+    const paystackPlanCode = planCodes(environment)[tier];
     if (!paystackPlanCode) throw AppError.conflict("The selected Paystack plan is not configured.", "PAYSTACK_PLAN_NOT_CONFIGURED");
 
     const user = await prisma.user.findUnique({
@@ -113,6 +145,7 @@ export const paystackService = {
       data: {
         userId,
         provider: "PAYSTACK",
+        environment,
         providerReference: reference,
         amountMinor,
         currency: "NGN",
@@ -144,7 +177,7 @@ export const paystackService = {
             billingInterval: "monthly",
           },
         }),
-      });
+      }, environment);
       if (!data.authorization_url || data.reference !== reference) {
         throw AppError.conflict("Paystack returned an invalid checkout response.", "PAYSTACK_INVALID_RESPONSE");
       }
@@ -168,9 +201,11 @@ export const paystackService = {
     if (!payment) throw AppError.notFound("MAX payment reference not found.", "PAYMENT_NOT_FOUND");
     if (payment.status === "SUCCESS") return { activated: true, alreadyProcessed: true };
 
+    const environment = payment.environment === "TEST" ? "TEST" : "LIVE";
     const verified = await paystackRequest<PaystackTransaction>(
       `/transaction/verify/${encodeURIComponent(reference)}`,
       { method: "GET" },
+      environment,
     );
     if (verified.reference !== reference || verified.status !== "success" ||
         verified.currency !== payment.currency || verified.amount !== payment.amountMinor) {
@@ -201,10 +236,12 @@ export const paystackService = {
         where: { providerReference: reference },
         data: { status: "SUCCESS", paidAt },
       });
-      await tx.user.update({
-        where: { id: payment.userId },
-        data: { subscriptionTier: payment.tier },
-      });
+      if (environment === "LIVE") {
+        await tx.user.update({
+          where: { id: payment.userId },
+          data: { subscriptionTier: payment.tier },
+        });
+      }
 
       const existing = subscriptionCode
         ? await tx.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionCode } })
@@ -217,6 +254,7 @@ export const paystackService = {
         billingInterval: "monthly",
         status: "ACTIVE",
         provider: "PAYSTACK",
+        environment,
         providerCustomerCode: customerCode,
         ...(subscriptionCode ? { providerSubscriptionCode: subscriptionCode } : {}),
         currentPeriodStart: paidAt,
@@ -232,14 +270,15 @@ export const paystackService = {
     return { activated: true, alreadyProcessed: false };
   },
 
-  async handleWebhook(event: PaystackWebhookEvent) {
+  async handleWebhook(event: PaystackWebhookEvent, environment: BillingEnvironment = "LIVE") {
     const data = event.data ?? {};
+    const codes = planCodes(environment);
     switch (event.event) {
       case "subscription.create": {
         const email = data.customer?.email || data.email;
         const code = data.subscription_code;
         const planCode = data.plan?.plan_code;
-        const tier = (Object.entries(PLAN_CODES).find(([, value]) => value === planCode)?.[0]) as MaxPaidPlanCode | undefined;
+        const tier = (Object.entries(codes).find(([, value]) => value === planCode)?.[0]) as MaxPaidPlanCode | undefined;
         if (typeof email === "string" && typeof code === "string" && tier) {
           const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
           if (user) {
@@ -249,6 +288,7 @@ export const paystackService = {
               billingInterval: "monthly",
               status: "PENDING",
               provider: "PAYSTACK",
+              environment,
               providerCustomerCode: data.customer?.customer_code || null,
               providerSubscriptionCode: code,
               ...(data.next_payment_date ? { currentPeriodEnd: new Date(data.next_payment_date) } : {}),
@@ -267,7 +307,7 @@ export const paystackService = {
         const code = data.subscription_code;
         if (typeof code === "string") {
           await prisma.subscription.updateMany({
-            where: { providerSubscriptionCode: code },
+            where: { providerSubscriptionCode: code, environment },
             data: { cancelAtPeriodEnd: true, status: "CANCEL_AT_PERIOD_END" },
           });
         }
