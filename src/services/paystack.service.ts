@@ -22,11 +22,13 @@ type BillingEnvironment = "LIVE" | "TEST";
 
 function planCodes(environment: BillingEnvironment): Record<MaxPaidPlanCode, string> {
   return environment === "TEST" ? {
-    STUDENT: env.PAYSTACK_TEST_PLAN_STUDENT,
-    PLUS: env.PAYSTACK_TEST_PLAN_PLUS,
-    PRO: env.PAYSTACK_TEST_PLAN_PRO,
-    ULTRA: env.PAYSTACK_TEST_PLAN_ULTRA,
-    ONE: env.PAYSTACK_TEST_PLAN_ONE,
+    // Test plan overrides are optional. If Paystack exposes the same plan codes
+    // in both modes, the existing production plan codes can be reused.
+    STUDENT: env.PAYSTACK_TEST_PLAN_STUDENT || env.PAYSTACK_PLAN_STUDENT,
+    PLUS: env.PAYSTACK_TEST_PLAN_PLUS || env.PAYSTACK_PLAN_PLUS,
+    PRO: env.PAYSTACK_TEST_PLAN_PRO || env.PAYSTACK_PLAN_PRO,
+    ULTRA: env.PAYSTACK_TEST_PLAN_ULTRA || env.PAYSTACK_PLAN_ULTRA,
+    ONE: env.PAYSTACK_TEST_PLAN_ONE || env.PAYSTACK_PLAN_ONE,
   } : {
     STUDENT: env.PAYSTACK_PLAN_STUDENT,
     PLUS: env.PAYSTACK_PLAN_PLUS,
