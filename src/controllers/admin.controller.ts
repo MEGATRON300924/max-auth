@@ -8,6 +8,7 @@ import { getRequestContext } from "../utils/requestContext";
 import { mailService } from "../services/mail.service";
 import { BusinessVerificationStatus } from "@prisma/client";
 import { oauthService } from "../services/oauth.service";
+import { env } from "../config/env";
 function sanitizeBusiness<T extends { emailVerificationTokenHash?: string | null; emailVerificationExpiresAt?: Date | null }>(business: T) {
   const { emailVerificationTokenHash, emailVerificationExpiresAt, ...safe } = business;
   return safe;
@@ -214,6 +215,48 @@ export const adminController = {
         },
       });
       return ok(res, { client: updated });
+    } catch (err) { next(err); }
+  },
+
+  async getPaystackMode(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const setting = await prisma.systemSetting.findUnique({ where: { key: "paystack_test_mode_enabled" } });
+      return ok(res, {
+        testModeEnabled: setting?.value === true,
+        testCredentialsConfigured: Boolean(env.PAYSTACK_TEST_SECRET_KEY),
+        testWebhookSecretConfigured: Boolean(env.PAYSTACK_TEST_WEBHOOK_SECRET || env.PAYSTACK_TEST_SECRET_KEY),
+        testPlansConfigured: Boolean(env.PAYSTACK_TEST_PLAN_STUDENT && env.PAYSTACK_TEST_PLAN_PLUS && env.PAYSTACK_TEST_PLAN_PRO && env.PAYSTACK_TEST_PLAN_ULTRA && env.PAYSTACK_TEST_PLAN_ONE),
+      });
+    } catch (err) { next(err); }
+  },
+
+  async updatePaystackMode(req: Request, res: Response, next: NextFunction) {
+    try {
+      const enabled = req.body.testModeEnabled === true;
+      if (enabled) {
+        const missing = [
+          !env.PAYSTACK_TEST_SECRET_KEY && "PAYSTACK_TEST_SECRET_KEY",
+          !env.PAYSTACK_TEST_PLAN_STUDENT && "PAYSTACK_TEST_PLAN_STUDENT",
+          !env.PAYSTACK_TEST_PLAN_PLUS && "PAYSTACK_TEST_PLAN_PLUS",
+          !env.PAYSTACK_TEST_PLAN_PRO && "PAYSTACK_TEST_PLAN_PRO",
+          !env.PAYSTACK_TEST_PLAN_ULTRA && "PAYSTACK_TEST_PLAN_ULTRA",
+          !env.PAYSTACK_TEST_PLAN_ONE && "PAYSTACK_TEST_PLAN_ONE",
+        ].filter(Boolean);
+        if (missing.length) throw AppError.conflict(`Configure the Paystack test environment variables before enabling Test Mode: ${missing.join(", ")}.`, "PAYSTACK_TEST_CONFIGURATION_INCOMPLETE");
+      }
+      await prisma.systemSetting.upsert({
+        where: { key: "paystack_test_mode_enabled" },
+        create: { key: "paystack_test_mode_enabled", value: enabled },
+        update: { value: enabled },
+      });
+      const ctx = getRequestContext(req);
+      await auditService.record("ADMIN_ACTION", {
+        userId: req.user!.sub,
+        ipAddress: ctx.ipAddress,
+        userAgent: ctx.userAgent,
+        metadata: { action: "PAYSTACK_TEST_MODE_CHANGED", testModeEnabled: enabled },
+      });
+      return ok(res, { testModeEnabled: enabled, message: enabled ? "Paystack Test Mode enabled. New checkouts will use test credentials." : "Paystack Live Mode enabled. New checkouts will use live credentials." });
     } catch (err) { next(err); }
   },
 
