@@ -225,7 +225,8 @@ export const adminController = {
         testModeEnabled: setting?.value === true,
         testCredentialsConfigured: Boolean(env.PAYSTACK_TEST_SECRET_KEY),
         testWebhookSecretConfigured: Boolean(env.PAYSTACK_TEST_WEBHOOK_SECRET || env.PAYSTACK_TEST_SECRET_KEY),
-        testPlansConfigured: Boolean(env.PAYSTACK_TEST_PLAN_STUDENT && env.PAYSTACK_TEST_PLAN_PLUS && env.PAYSTACK_TEST_PLAN_PRO && env.PAYSTACK_TEST_PLAN_ULTRA && env.PAYSTACK_TEST_PLAN_ONE),
+        testPlansConfigured: Boolean(env.PAYSTACK_PLAN_STUDENT && env.PAYSTACK_PLAN_PLUS && env.PAYSTACK_PLAN_PRO && env.PAYSTACK_PLAN_ULTRA && env.PAYSTACK_PLAN_ONE),
+        testPlanOverridesConfigured: Boolean(env.PAYSTACK_TEST_PLAN_STUDENT || env.PAYSTACK_TEST_PLAN_PLUS || env.PAYSTACK_TEST_PLAN_PRO || env.PAYSTACK_TEST_PLAN_ULTRA || env.PAYSTACK_TEST_PLAN_ONE),
       });
     } catch (err) { next(err); }
   },
@@ -239,11 +240,6 @@ export const adminController = {
         }
         const missing = [
           !env.PAYSTACK_TEST_SECRET_KEY && "PAYSTACK_TEST_SECRET_KEY",
-          !env.PAYSTACK_TEST_PLAN_STUDENT && "PAYSTACK_TEST_PLAN_STUDENT",
-          !env.PAYSTACK_TEST_PLAN_PLUS && "PAYSTACK_TEST_PLAN_PLUS",
-          !env.PAYSTACK_TEST_PLAN_PRO && "PAYSTACK_TEST_PLAN_PRO",
-          !env.PAYSTACK_TEST_PLAN_ULTRA && "PAYSTACK_TEST_PLAN_ULTRA",
-          !env.PAYSTACK_TEST_PLAN_ONE && "PAYSTACK_TEST_PLAN_ONE",
         ].filter(Boolean);
         if (missing.length) throw AppError.conflict(`Configure the Paystack test environment variables before enabling Test Mode: ${missing.join(", ")}.`, "PAYSTACK_TEST_CONFIGURATION_INCOMPLETE");
       }
