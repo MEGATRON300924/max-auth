@@ -111,6 +111,9 @@ router.get("/diagnostics/summary", canViewDiagnostics, diagnosticsController.sum
 router.get("/diagnostics/events", canViewDiagnostics, diagnosticsController.events);
 router.get("/diagnostics/health", canViewDiagnostics, diagnosticsController.health);
 
+router.get("/billing/paystack-mode", canManageSecurity, adminController.getPaystackMode);
+router.patch("/billing/paystack-mode", canManageSecurity, validate(z.object({ body: z.object({ testModeEnabled: z.boolean() }) })), adminController.updatePaystackMode);
+
 router.get("/stats", canManageUsers, adminController.stats);
 
 export default router;

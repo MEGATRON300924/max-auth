@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
 import { MAX_PLAN_CATALOG } from "../config/planCatalog";
-import { paystackService, verifyPaystackWebhookSignature } from "../services/paystack.service";
+import { paystackService, identifyPaystackWebhookEnvironment } from "../services/paystack.service";
 
 export const subscriptionController = {
   async plans(_req: Request, res: Response) {
@@ -37,12 +37,12 @@ export const subscriptionController = {
 
   async paystackWebhook(req: Request, res: Response, next: NextFunction) {
     try {
-      const valid = verifyPaystackWebhookSignature(req.rawBody, {
+      const environment = identifyPaystackWebhookEnvironment(req.rawBody, {
         paystackSignature: req.get("paystack-signature") || undefined,
         legacySignature: req.get("x-paystack-signature") || undefined,
       });
-      if (!valid) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
-      await paystackService.handleWebhook(req.body);
+      if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
+      await paystackService.handleWebhook(req.body, environment);
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
@@ -53,7 +53,7 @@ export const subscriptionController = {
       const [user, subscription] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true } }),
         prisma.subscription.findFirst({
-          where: { userId },
+          where: { userId, environment: "LIVE" },
           orderBy: { createdAt: "desc" },
           select: {
             tier: true, billingInterval: true, status: true, provider: true,

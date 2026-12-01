@@ -851,6 +851,7 @@ model AdminBroadcastRecipient {
 
 model Subscription {
   id                       String   @id @default(uuid()) @db.Uuid
+  environment              String   @default("LIVE") @db.VarChar(10)
   userId                   String   @db.Uuid
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   tier                     SubscriptionTier
@@ -871,6 +872,7 @@ model Subscription {
 
 model BillingPayment {
   id                String   @id @default(uuid()) @db.Uuid
+  environment       String   @default("LIVE") @db.VarChar(10)
   userId            String   @db.Uuid
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   provider          String   @default("PAYSTACK")
@@ -887,4 +889,12 @@ model BillingPayment {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@map("billing_payments")
+}
+
+
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@map("system_settings")
 }
