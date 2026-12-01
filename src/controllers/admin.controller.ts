@@ -234,6 +234,9 @@ export const adminController = {
     try {
       const enabled = req.body.testModeEnabled === true;
       if (enabled) {
+        if (!env.PAYSTACK_TEST_SECRET_KEY.startsWith("sk_test_")) {
+          throw AppError.conflict("PAYSTACK_TEST_SECRET_KEY must be a Paystack test-mode secret key beginning with sk_test_.", "INVALID_PAYSTACK_TEST_KEY");
+        }
         const missing = [
           !env.PAYSTACK_TEST_SECRET_KEY && "PAYSTACK_TEST_SECRET_KEY",
           !env.PAYSTACK_TEST_PLAN_STUDENT && "PAYSTACK_TEST_PLAN_STUDENT",
