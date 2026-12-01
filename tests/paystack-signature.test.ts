@@ -28,6 +28,16 @@ describe("Paystack webhook signature verification", () => {
     expect(verifyPaystackWebhookSignature(rawBody, { paystackSignature: header })).toBe(true);
   });
 
+  it("rejects a malformed timestamp instead of accepting a non-numeric value", () => {
+    const signature = createHmac("sha512", process.env.PAYSTACK_WEBHOOK_SECRET!)
+      .update("not-a-timestamp.")
+      .update(rawBody)
+      .digest("hex");
+    expect(verifyPaystackWebhookSignature(rawBody, {
+      paystackSignature: `t=not-a-timestamp,v1=whk_test:${signature}`,
+    })).toBe(false);
+  });
+
   it("rejects stale timestamped signatures", () => {
     const timestamp = Math.floor(Date.now() / 1000) - 301;
     const signature = createHmac("sha512", process.env.PAYSTACK_WEBHOOK_SECRET!)
