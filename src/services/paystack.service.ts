@@ -253,7 +253,7 @@ export const paystackService = {
               providerSubscriptionCode: code,
               ...(data.next_payment_date ? { currentPeriodEnd: new Date(data.next_payment_date) } : {}),
             };
-            if (existing) await prisma.subscription.update({ where: { id: existing.id }, data: subscriptionData });
+            if (existing) await prisma.subscription.update({ where: { id: existing.id }, data: { providerCustomerCode: subscriptionData.providerCustomerCode } });
             else await prisma.subscription.create({ data: { userId: user.id, ...subscriptionData } });
           }
         }
