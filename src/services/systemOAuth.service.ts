@@ -34,7 +34,6 @@ export async function ensureSystemOAuthClients() {
         },
       });
     }
-    return;
   }
 
   try {
