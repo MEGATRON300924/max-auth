@@ -302,7 +302,7 @@ export const connectedAccountsService = {
     return { status: "connected" as const, service: "youtube_music" as const };
   },
 
-  async googleAccessToken(userId: string, requiredScopes: string[], forceRefresh = false) {
+  async googleAccessToken(userId: string, requiredScopes: string[], forceRefresh = false, expectedAccessToken?: string) {
     ensureGoogleConfigured();
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
     if (!user || user.status !== "ACTIVE") throw AppError.forbidden("This MAX Account is not active", "ACCOUNT_NOT_ACTIVE");
@@ -323,6 +323,7 @@ export const connectedAccountsService = {
       await singleFlight("GOOGLE:" + account.provider + ":" + userId, async () => {
         const latest = await prisma.connectedAccount.findFirst({ where: { userId, provider: account.provider } });
         if (!latest?.accessTokenEnc) throw AppError.notFound("Google is not connected");
+        if (expectedAccessToken && googleDecrypt(latest.accessTokenEnc) !== expectedAccessToken) return;
         if (!forceRefresh && latest.tokenExpiresAt && latest.tokenExpiresAt.getTime() > Date.now() + 60_000) return;
         if (!latest.refreshTokenEnc) {
           await prisma.connectedAccount.update({ where: { id: latest.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
@@ -376,7 +377,7 @@ export const connectedAccountsService = {
       return await send(accessToken);
     } catch (error) {
       if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
-      accessToken = await this.googleAccessToken(userId, requiredScopes, true);
+      accessToken = await this.googleAccessToken(userId, requiredScopes, true, accessToken);
       return send(accessToken);
     }
   },
@@ -770,7 +771,7 @@ export const connectedAccountsService = {
       throw AppError.unauthorized("Your Spotify connection needs to be authorised again.", "SPOTIFY_REAUTH_REQUIRED");
     }
     if (!account.tokenExpiresAt || account.tokenExpiresAt.getTime() - Date.now() < 60_000) {
-      await this.refreshSpotify(userId);
+      await this.refreshSpotify(userId, false);
       account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.SPOTIFY } });
     }
     if (!account?.accessTokenEnc) throw AppError.notFound("Spotify is not connected");
@@ -790,7 +791,7 @@ export const connectedAccountsService = {
     // Spotify may invalidate an access token before its recorded expiry. Refresh once
     // on 401, then retry the same request; never loop or replay more than once.
     if (response.status === 401) {
-      await this.refreshSpotify(userId, true);
+      await this.refreshSpotify(userId, true, accessToken);
       accessToken = await this.spotifyAccessToken(userId);
       response = await requestWithToken(accessToken);
     }
@@ -872,7 +873,7 @@ export const connectedAccountsService = {
     return this.spotifyApiRequest(userId, "/me/player/previous", { method: "POST" });
   },
 
-  async refreshSpotify(userId: string, force = true) {
+  async refreshSpotify(userId: string, force = true, expectedAccessToken?: string) {
     ensureConfigured();
     return singleFlight("SPOTIFY:" + userId, async () => {
       const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.SPOTIFY } });
@@ -880,6 +881,7 @@ export const connectedAccountsService = {
         if (account) await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
         throw AppError.unauthorized("Your Spotify connection needs to be authorised again.", "SPOTIFY_REAUTH_REQUIRED");
       }
+      if (expectedAccessToken && account.accessTokenEnc && decrypt(account.accessTokenEnc) !== expectedAccessToken) return account;
       if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) return account;
       const refreshToken = decrypt(account.refreshTokenEnc);
       const basic = Buffer.from(env.SPOTIFY_CLIENT_ID + ":" + env.SPOTIFY_CLIENT_SECRET).toString("base64");
