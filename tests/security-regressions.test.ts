@@ -66,7 +66,12 @@ describe("connected account ownership", () => {
 
     expect(connected.update).toHaveBeenCalledWith({
       where: { id: "connection-1" },
-      data: input.updateData,
+      data: {
+        ...input.updateData,
+        status: "CONNECTED",
+        statusReason: null,
+        statusUpdatedAt: null,
+      },
     });
     expect(input.updateData).not.toHaveProperty("userId");
   });
