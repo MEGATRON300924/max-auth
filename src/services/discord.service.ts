@@ -5,6 +5,8 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
+import { singleFlight } from "../utils/singleFlight";
 
 const DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
 const DISCORD_TOKEN_URL = "https://discord.com/api/v10/oauth2/token";
@@ -40,7 +42,10 @@ function randomState() { return crypto.randomBytes(32).toString("base64url"); }
 async function discordRequest(url: string, init: RequestInit = {}) {
   const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(10_000) });
   const body: any = await response.json().catch(() => ({}));
-  if (!response.ok) throw AppError.badRequest(body?.message || body?.error_description || "Discord request failed", "DISCORD_REQUEST_FAILED", { status: response.status });
+  if (!response.ok) {
+    const providerError = typeof body?.error === "string" ? body.error : body?.error?.message;
+    throw AppError.badRequest(body?.error_description || providerError || body?.message || "Discord request failed", "DISCORD_REQUEST_FAILED", { status: response.status, error: providerError, providerError });
+  }
   return body;
 }
 
@@ -107,40 +112,66 @@ export const discordService = {
     ensureConfigured();
     let account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.DISCORD } });
     if (!account?.accessTokenEnc) throw AppError.notFound("Discord is not connected");
+    if (account.status === "REAUTH_REQUIRED") throw AppError.unauthorized("Your Discord connection needs to be authorised again.", "DISCORD_REAUTH_REQUIRED");
     if (!account.tokenExpiresAt || account.tokenExpiresAt.getTime() <= Date.now() + 60_000) {
-      if (!account.refreshTokenEnc) throw AppError.unauthorized("Discord authorization expired. Please reconnect Discord.", "DISCORD_REAUTH_REQUIRED");
-      const refreshToken = decrypt(account.refreshTokenEnc);
+      await this.refresh(userId);
+      account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.DISCORD } });
+    }
+    if (!account?.accessTokenEnc) throw AppError.notFound("Discord is not connected");
+    return decrypt(account.accessTokenEnc);
+  },
+
+  async refresh(userId: string, force = false) {
+    ensureConfigured();
+    return singleFlight("DISCORD:" + userId, async () => {
+      const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.DISCORD } });
+      if (!account?.accessTokenEnc) throw AppError.notFound("Discord is not connected");
+      if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) return { status: "already_fresh" as const };
+      if (!account.refreshTokenEnc) {
+        await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
+        throw AppError.unauthorized("Your Discord connection expired. Please connect Discord again.", "DISCORD_REAUTH_REQUIRED");
+      }
       const basic = Buffer.from(env.DISCORD_CLIENT_ID + ":" + env.DISCORD_CLIENT_SECRET).toString("base64");
       try {
         const refreshed = await discordRequest(DISCORD_TOKEN_URL, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: "Basic " + basic },
-          body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
+          body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: decrypt(account.refreshTokenEnc) }),
         });
-        account = await prisma.connectedAccount.update({
+        if (!refreshed?.access_token) throw AppError.badRequest("Discord did not return a refreshed access token", "DISCORD_REFRESH_INVALID");
+        await prisma.connectedAccount.update({
           where: { id: account.id },
           data: {
             accessTokenEnc: encrypt(refreshed.access_token),
-            ...(refreshed.refresh_token ? { refreshTokenEnc: encrypt(refreshed.refresh_token) } : {}),
+            refreshTokenEnc: refreshed.refresh_token ? encrypt(refreshed.refresh_token) : account.refreshTokenEnc,
             scope: refreshed.scope || account.scope,
             tokenExpiresAt: new Date(Date.now() + Number(refreshed.expires_in || 604800) * 1000),
+            status: "CONNECTED",
+            statusReason: null,
+            statusUpdatedAt: null,
           },
         });
+        return { status: "refreshed" as const };
       } catch (error) {
-        if (error instanceof AppError && /invalid_grant|invalid credentials|unauthorized/i.test(error.message)) {
-          await prisma.connectedAccount.delete({ where: { id: account.id } }).catch(() => undefined);
-          await auditService.record("CONNECTED_ACCOUNT_UNLINKED", { userId, metadata: { provider: "DISCORD", reason: "refresh_token_invalid" } });
+        if (isInvalidOAuthRefreshGrant(error)) {
+          await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() } });
           throw AppError.unauthorized("Your Discord connection expired. Please connect Discord again.", "DISCORD_REAUTH_REQUIRED");
         }
         throw error;
       }
-    }
-    return decrypt(account.accessTokenEnc!);
+    });
   },
 
   async apiRequest(userId: string, path: string) {
-    const token = await this.accessToken(userId);
-    return discordRequest(DISCORD_API_URL + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+    let token = await this.accessToken(userId);
+    try {
+      return await discordRequest(DISCORD_API_URL + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+    } catch (error) {
+      if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
+      await this.refresh(userId, true);
+      token = await this.accessToken(userId);
+      return discordRequest(DISCORD_API_URL + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+    }
   },
   async me(userId: string) { return this.apiRequest(userId, "/users/@me"); },
   async guilds(userId: string) { return this.apiRequest(userId, "/users/@me/guilds"); },
