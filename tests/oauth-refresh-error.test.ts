@@ -20,6 +20,24 @@ describe("isInvalidOAuthRefreshGrant", () => {
     )).toBe(true);
   });
 
+  it("recognises GitHub's bad_refresh_token response", () => {
+    expect(isInvalidOAuthRefreshGrant(
+      AppError.badRequest("The refresh token is invalid or expired", "GITHUB_REQUEST_FAILED", {
+        status: 400,
+        providerError: "bad_refresh_token",
+      }),
+    )).toBe(true);
+  });
+
+  it("recognises X's explicit invalid_grant response", () => {
+    expect(isInvalidOAuthRefreshGrant(
+      AppError.badRequest("invalid_grant", "X_REQUEST_FAILED", {
+        status: 400,
+        providerError: "invalid_grant",
+      }),
+    )).toBe(true);
+  });
+
   it("does not classify provider rate limits as revoked credentials", () => {
     expect(isInvalidOAuthRefreshGrant(
       AppError.badRequest("Too many requests", "SPOTIFY_REQUEST_FAILED", {
