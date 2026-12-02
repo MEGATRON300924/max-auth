@@ -121,11 +121,12 @@ export const discordService = {
     return decrypt(account.accessTokenEnc);
   },
 
-  async refresh(userId: string, force = false) {
+  async refresh(userId: string, force = false, expectedAccessToken?: string) {
     ensureConfigured();
     return singleFlight("DISCORD:" + userId, async () => {
       const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.DISCORD } });
       if (!account?.accessTokenEnc) throw AppError.notFound("Discord is not connected");
+      if (expectedAccessToken && decrypt(account.accessTokenEnc) !== expectedAccessToken) return { status: "already_rotated" as const };
       if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) return { status: "already_fresh" as const };
       if (!account.refreshTokenEnc) {
         await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
@@ -168,7 +169,7 @@ export const discordService = {
       return await discordRequest(DISCORD_API_URL + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
     } catch (error) {
       if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
-      await this.refresh(userId, true);
+      await this.refresh(userId, true, token);
       token = await this.accessToken(userId);
       return discordRequest(DISCORD_API_URL + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
     }
