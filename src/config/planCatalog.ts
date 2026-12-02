@@ -6,7 +6,7 @@ export const MAX_PLAN_CATALOG = {
   },
   STUDENT: {
     code: "STUDENT", name: "MAX Student", monthly: { NGN: 1000, USD: 2.99 },
-    limits: { messagesPerConversation: 1000, storageBytes: 20 * 1024 ** 3, uploadsPerDay: 20, maxFileBytes: 25 * 1024 * 1024, activeProjects: 20 },
+    limits: { messagesPerConversation: 100, storageBytes: 20 * 1024 ** 3, uploadsPerDay: 20, maxFileBytes: 25 * 1024 * 1024, activeProjects: 20 },
     features: ["Student workspace", "Learning features", "MAX Chat", "MAX Desktop"]
   },
   PLUS: {
