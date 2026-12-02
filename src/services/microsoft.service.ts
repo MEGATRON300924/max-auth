@@ -6,6 +6,8 @@ import { ConnectedProvider } from "@prisma/client";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
+import { singleFlight } from "../utils/singleFlight";
 
 const AUTHORIZE_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
 const TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
@@ -172,10 +174,11 @@ export const microsoftService = {
     return { status: "connected" as const };
   },
 
-  async accessToken(userId: string, requiredScopes: string[]) {
+  async accessToken(userId: string, requiredScopes: string[], forceRefresh = false) {
     ensureConfigured();
-    const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.MICROSOFT } });
+    let account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.MICROSOFT } });
     if (!account?.accessTokenEnc) throw AppError.notFound("Microsoft is not connected");
+    if (account.status === "REAUTH_REQUIRED") throw AppError.unauthorized("Your Microsoft connection needs to be authorised again.", "MICROSOFT_REAUTH_REQUIRED");
 
     const granted = new Set((account.scope || "").split(/\s+/).filter(Boolean));
     const missing = requiredScopes.filter((scope) => !granted.has(scope));
@@ -183,48 +186,67 @@ export const microsoftService = {
       throw AppError.badRequest("Microsoft access has not been granted for: " + missing.join(", "), "MICROSOFT_SCOPE_REQUIRED", { missingScopes: missing });
     }
 
-    let accessToken = decrypt(account.accessTokenEnc);
-    if (!account.tokenExpiresAt || account.tokenExpiresAt.getTime() <= Date.now() + 60_000) {
-      if (!account.refreshTokenEnc) throw AppError.unauthorized("Microsoft authorization expired. Please reconnect Microsoft.", "MICROSOFT_REAUTH_REQUIRED");
-      const refreshToken = decrypt(account.refreshTokenEnc);
-      try {
-        const refreshed = await requestJson(TOKEN_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            client_id: env.MICROSOFT_CLIENT_ID,
-            client_secret: env.MICROSOFT_CLIENT_SECRET,
-            grant_type: "refresh_token",
-            refresh_token: refreshToken,
-            scope: SCOPES.join(" "),
-          }),
-        });
-        accessToken = refreshed.access_token;
-        await prisma.connectedAccount.update({
-          where: { id: account.id },
-          data: {
-            accessTokenEnc: encrypt(accessToken),
-            ...(refreshed.refresh_token ? { refreshTokenEnc: encrypt(refreshed.refresh_token) } : {}),
-            ...(refreshed.scope ? { scope: refreshed.scope } : {}),
-            tokenExpiresAt: new Date(Date.now() + Number(refreshed.expires_in || 3600) * 1000),
-          },
-        });
-      } catch (error) {
-        if (error instanceof AppError && /invalid_grant|invalid credentials|unauthorized/i.test(error.message)) {
+    if (forceRefresh || !account.tokenExpiresAt || account.tokenExpiresAt.getTime() <= Date.now() + 60_000) {
+      await singleFlight("MICROSOFT:" + userId, async () => {
+        const latest = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.MICROSOFT } });
+        if (!latest?.accessTokenEnc) throw AppError.notFound("Microsoft is not connected");
+        if (!forceRefresh && latest.tokenExpiresAt && latest.tokenExpiresAt.getTime() > Date.now() + 60_000) return;
+        if (!latest.refreshTokenEnc) {
+          await prisma.connectedAccount.update({ where: { id: latest.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
           throw AppError.unauthorized("Microsoft authorization expired. Please reconnect Microsoft.", "MICROSOFT_REAUTH_REQUIRED");
         }
-        throw error;
-      }
+        try {
+          const refreshed = await requestJson(TOKEN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              client_id: env.MICROSOFT_CLIENT_ID,
+              client_secret: env.MICROSOFT_CLIENT_SECRET,
+              grant_type: "refresh_token",
+              refresh_token: decrypt(latest.refreshTokenEnc),
+              scope: SCOPES.join(" "),
+            }),
+          });
+          if (!refreshed?.access_token) throw AppError.badRequest("Microsoft did not return a refreshed access token", "MICROSOFT_REFRESH_INVALID");
+          await prisma.connectedAccount.update({
+            where: { id: latest.id },
+            data: {
+              accessTokenEnc: encrypt(refreshed.access_token),
+              ...(refreshed.refresh_token ? { refreshTokenEnc: encrypt(refreshed.refresh_token) } : {}),
+              ...(refreshed.scope ? { scope: refreshed.scope } : {}),
+              tokenExpiresAt: new Date(Date.now() + Number(refreshed.expires_in || 3600) * 1000),
+              status: "CONNECTED",
+              statusReason: null,
+              statusUpdatedAt: null,
+            },
+          });
+        } catch (error) {
+          if (isInvalidOAuthRefreshGrant(error)) {
+            await prisma.connectedAccount.update({ where: { id: latest.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() } });
+            throw AppError.unauthorized("Microsoft authorization expired. Please reconnect Microsoft.", "MICROSOFT_REAUTH_REQUIRED");
+          }
+          throw error;
+        }
+      });
+      account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.MICROSOFT } });
     }
-    return accessToken;
+    if (!account?.accessTokenEnc) throw AppError.notFound("Microsoft is not connected");
+    return decrypt(account.accessTokenEnc);
   },
 
   async graphRequest(userId: string, path: string, requiredScopes: string[], init: RequestInit = {}) {
-    const accessToken = await this.accessToken(userId, requiredScopes);
-    return requestJson(GRAPH_URL + path, {
+    let accessToken = await this.accessToken(userId, requiredScopes);
+    const send = (token: string) => requestJson(GRAPH_URL + path, {
       ...init,
-      headers: { ...(init.headers || {}), Authorization: "Bearer " + accessToken, Accept: "application/json" },
+      headers: { ...(init.headers || {}), Authorization: "Bearer " + token, Accept: "application/json" },
     });
+    try {
+      return await send(accessToken);
+    } catch (error) {
+      if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
+      accessToken = await this.accessToken(userId, requiredScopes, true);
+      return send(accessToken);
+    }
   },
 
   me(userId: string) {
