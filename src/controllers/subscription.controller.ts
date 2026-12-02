@@ -26,6 +26,7 @@ export const subscriptionController = {
 
   async callback(req: Request, res: Response) {
     const reference = typeof req.query.reference === "string" ? req.query.reference : "";
+    let billingEnvironment: "LIVE" | "TEST" | "UNKNOWN" = "UNKNOWN";
     try {
       if (!reference) {
         logger.warn("Paystack returned to MAX Auth without a transaction reference", {
@@ -34,28 +35,23 @@ export const subscriptionController = {
         return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=error");
       }
 
-      await paystackService.verifyAndActivate(reference);
-      const verifiedPayment = await prisma.billingPayment.findUnique({
+      const payment = await prisma.billingPayment.findUnique({
         where: { providerReference: reference },
         select: { environment: true },
       });
-      const environment = verifiedPayment?.environment === "TEST" ? "&environment=test" : "";
+      billingEnvironment = payment?.environment ?? "UNKNOWN";
+      await paystackService.verifyAndActivate(reference);
+      const environment = billingEnvironment === "TEST" ? "&environment=test" : "";
       return res.redirect(303, `https://api.max-ai.name.ng/subscription?payment=success${environment}`);
     } catch (error) {
       // Never trust a browser-supplied status. Verify against Paystack using the
       // environment stored with the original payment, and log safe diagnostics.
-      const payment = reference
-        ? await prisma.billingPayment.findUnique({
-            where: { providerReference: reference },
-            select: { environment: true },
-          }).catch(() => null)
-        : null;
       const candidate = error as { code?: unknown; message?: unknown; statusCode?: unknown };
       const errorCode = typeof candidate?.code === "string" ? candidate.code : "UNKNOWN_ERROR";
       const errorMessage = typeof candidate?.message === "string" ? candidate.message : "Unknown callback verification error";
       logger.warn("Paystack callback verification failed", {
         reference,
-        environment: payment?.environment ?? "UNKNOWN",
+        environment: billingEnvironment,
         errorCode,
         errorMessage,
         statusCode: typeof candidate?.statusCode === "number" ? candidate.statusCode : undefined,
