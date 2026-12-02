@@ -7,6 +7,7 @@ import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
+import { singleFlight } from "../utils/singleFlight";
 
 const SPOTIFY_AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
@@ -301,7 +302,7 @@ export const connectedAccountsService = {
     return { status: "connected" as const, service: "youtube_music" as const };
   },
 
-  async googleAccessToken(userId: string, requiredScopes: string[]) {
+  async googleAccessToken(userId: string, requiredScopes: string[], forceRefresh = false) {
     ensureGoogleConfigured();
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { status: true } });
     if (!user || user.status !== "ACTIVE") throw AppError.forbidden("This MAX Account is not active", "ACCOUNT_NOT_ACTIVE");
@@ -318,52 +319,66 @@ export const connectedAccountsService = {
     if (missing.length) throw AppError.badRequest("Google access has not been granted for: " + missing.join(", "), "GOOGLE_SCOPE_REQUIRED", { missingScopes: missing });
 
     let accessToken = googleDecrypt(account.accessTokenEnc);
-    if (!account.tokenExpiresAt || account.tokenExpiresAt.getTime() <= Date.now() + 60_000) {
-      if (!account.refreshTokenEnc) {
-        await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
-        throw AppError.unauthorized("Google authorization expired. Please reconnect Google.", "GOOGLE_REAUTH_REQUIRED");
-      }
-      const refreshToken = googleDecrypt(account.refreshTokenEnc);
-      try {
-        const refreshed = await googleRequest(GOOGLE_TOKEN_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            client_id: env.GOOGLE_CLIENT_ID,
-            client_secret: env.GOOGLE_CLIENT_SECRET,
-            grant_type: "refresh_token",
-            refresh_token: refreshToken,
-          }),
-        });
-        accessToken = refreshed.access_token;
-        await prisma.connectedAccount.update({
-          where: { id: account.id },
-          data: {
-            accessTokenEnc: googleEncrypt(accessToken),
-            ...(refreshed.refresh_token ? { refreshTokenEnc: googleEncrypt(refreshed.refresh_token) } : {}),
-            tokenExpiresAt: new Date(Date.now() + Number(refreshed.expires_in || 3600) * 1000),
-            status: "CONNECTED",
-            statusReason: null,
-            statusUpdatedAt: null,
-          },
-        });
-      } catch (error) {
-        if (isInvalidOAuthRefreshGrant(error)) {
-          await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() } });
+    if (forceRefresh || !account.tokenExpiresAt || account.tokenExpiresAt.getTime() <= Date.now() + 60_000) {
+      await singleFlight("GOOGLE:" + account.provider + ":" + userId, async () => {
+        const latest = await prisma.connectedAccount.findFirst({ where: { userId, provider: account.provider } });
+        if (!latest?.accessTokenEnc) throw AppError.notFound("Google is not connected");
+        if (!forceRefresh && latest.tokenExpiresAt && latest.tokenExpiresAt.getTime() > Date.now() + 60_000) return;
+        if (!latest.refreshTokenEnc) {
+          await prisma.connectedAccount.update({ where: { id: latest.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
           throw AppError.unauthorized("Google authorization expired. Please reconnect Google.", "GOOGLE_REAUTH_REQUIRED");
         }
-        throw error;
-      }
+        try {
+          const refreshed = await googleRequest(GOOGLE_TOKEN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              client_id: env.GOOGLE_CLIENT_ID,
+              client_secret: env.GOOGLE_CLIENT_SECRET,
+              grant_type: "refresh_token",
+              refresh_token: googleDecrypt(latest.refreshTokenEnc),
+            }),
+          });
+          if (!refreshed?.access_token) throw AppError.badRequest("Google did not return a refreshed access token", "GOOGLE_REFRESH_INVALID");
+          await prisma.connectedAccount.update({
+            where: { id: latest.id },
+            data: {
+              accessTokenEnc: googleEncrypt(refreshed.access_token),
+              ...(refreshed.refresh_token ? { refreshTokenEnc: googleEncrypt(refreshed.refresh_token) } : {}),
+              tokenExpiresAt: new Date(Date.now() + Number(refreshed.expires_in || 3600) * 1000),
+              status: "CONNECTED",
+              statusReason: null,
+              statusUpdatedAt: null,
+            },
+          });
+        } catch (error) {
+          if (isInvalidOAuthRefreshGrant(error)) {
+            await prisma.connectedAccount.update({ where: { id: latest.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() } });
+            throw AppError.unauthorized("Google authorization expired. Please reconnect Google.", "GOOGLE_REAUTH_REQUIRED");
+          }
+          throw error;
+        }
+      });
+      const refreshedAccount = await prisma.connectedAccount.findFirst({ where: { userId, provider: account.provider } });
+      if (!refreshedAccount?.accessTokenEnc) throw AppError.notFound("Google is not connected");
+      accessToken = googleDecrypt(refreshedAccount.accessTokenEnc);
     }
     return accessToken;
   },
 
   async googleApiRequest(userId: string, baseUrl: string, path: string, requiredScopes: string[], init: RequestInit = {}) {
-    const accessToken = await this.googleAccessToken(userId, requiredScopes);
-    return googleRequest(baseUrl + path, {
+    let accessToken = await this.googleAccessToken(userId, requiredScopes);
+    const send = (token: string) => googleRequest(baseUrl + path, {
       ...init,
-      headers: { ...(init.headers || {}), Authorization: "Bearer " + accessToken, Accept: "application/json" },
+      headers: { ...(init.headers || {}), Authorization: "Bearer " + token, Accept: "application/json" },
     });
+    try {
+      return await send(accessToken);
+    } catch (error) {
+      if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
+      accessToken = await this.googleAccessToken(userId, requiredScopes, true);
+      return send(accessToken);
+    }
   },
 
   async googleCalendarRequest(userId: string, path: string, init: RequestInit = {}) {
@@ -775,7 +790,7 @@ export const connectedAccountsService = {
     // Spotify may invalidate an access token before its recorded expiry. Refresh once
     // on 401, then retry the same request; never loop or replay more than once.
     if (response.status === 401) {
-      await this.refreshSpotify(userId);
+      await this.refreshSpotify(userId, true);
       accessToken = await this.spotifyAccessToken(userId);
       response = await requestWithToken(accessToken);
     }
@@ -857,35 +872,38 @@ export const connectedAccountsService = {
     return this.spotifyApiRequest(userId, "/me/player/previous", { method: "POST" });
   },
 
-  async refreshSpotify(userId: string) {
+  async refreshSpotify(userId: string, force = true) {
     ensureConfigured();
-    const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.SPOTIFY } });
-    if (!account?.refreshTokenEnc) {
-      if (account) await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
-      throw AppError.unauthorized("Your Spotify connection needs to be authorised again.", "SPOTIFY_REAUTH_REQUIRED");
-    }
-    const refreshToken = decrypt(account.refreshTokenEnc);
-    const basic = Buffer.from(env.SPOTIFY_CLIENT_ID + ":" + env.SPOTIFY_CLIENT_SECRET).toString("base64");
-    let token: any;
-    try {
-      token = await spotifyRequest(SPOTIFY_TOKEN_URL, {
-        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: "Basic " + basic },
-        body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
-      });
-    } catch (error) {
-      if (isInvalidOAuthRefreshGrant(error)) {
-        await prisma.connectedAccount.update({
-          where: { id: account.id },
-          data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() },
-        });
-        throw AppError.unauthorized("Your Spotify connection expired. Please connect Spotify again.", "SPOTIFY_REAUTH_REQUIRED");
+    return singleFlight("SPOTIFY:" + userId, async () => {
+      const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.SPOTIFY } });
+      if (!account?.refreshTokenEnc) {
+        if (account) await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
+        throw AppError.unauthorized("Your Spotify connection needs to be authorised again.", "SPOTIFY_REAUTH_REQUIRED");
       }
-      throw error;
-    }
-    return prisma.connectedAccount.update({
-      where: { id: account.id },
-      data: { accessTokenEnc: encrypt(token.access_token), ...(token.refresh_token ? { refreshTokenEnc: encrypt(token.refresh_token) } : {}), scope: token.scope || account.scope, tokenExpiresAt: new Date(Date.now() + Number(token.expires_in || 3600) * 1000), status: "CONNECTED", statusReason: null, statusUpdatedAt: null },
-      select: { id: true, provider: true, scope: true, tokenExpiresAt: true, linkedAt: true, updatedAt: true },
+      if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) return account;
+      const refreshToken = decrypt(account.refreshTokenEnc);
+      const basic = Buffer.from(env.SPOTIFY_CLIENT_ID + ":" + env.SPOTIFY_CLIENT_SECRET).toString("base64");
+      let token: any;
+      try {
+        token = await spotifyRequest(SPOTIFY_TOKEN_URL, {
+          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: "Basic " + basic },
+          body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
+        });
+      } catch (error) {
+        if (isInvalidOAuthRefreshGrant(error)) {
+          await prisma.connectedAccount.update({
+            where: { id: account.id },
+            data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() },
+          });
+          throw AppError.unauthorized("Your Spotify connection expired. Please connect Spotify again.", "SPOTIFY_REAUTH_REQUIRED");
+        }
+        throw error;
+      }
+      return prisma.connectedAccount.update({
+        where: { id: account.id },
+        data: { accessTokenEnc: encrypt(token.access_token), ...(token.refresh_token ? { refreshTokenEnc: encrypt(token.refresh_token) } : {}), scope: token.scope || account.scope, tokenExpiresAt: new Date(Date.now() + Number(token.expires_in || 3600) * 1000), status: "CONNECTED", statusReason: null, statusUpdatedAt: null },
+        select: { id: true, provider: true, scope: true, tokenExpiresAt: true, linkedAt: true, updatedAt: true },
+      });
     });
   },
 };
