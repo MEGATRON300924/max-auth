@@ -5,6 +5,8 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
+import { singleFlight } from "../utils/singleFlight";
 
 const AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/";
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -41,7 +43,8 @@ async function request(url: string, init: RequestInit = {}) {
   const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(10_000), headers: { Accept: "application/json", ...(init.headers || {}) } });
   const body: any = await response.json().catch(() => ({}));
   if (!response.ok || (body?.error?.code && body.error.code !== "ok")) {
-    throw AppError.badRequest(body?.error_description || body?.error?.message || body?.message || "TikTok request failed", "TIKTOK_REQUEST_FAILED", { status: response.status });
+    const providerError = typeof body?.error === "string" ? body.error : body?.error?.code || body?.error?.message;
+    throw AppError.badRequest(body?.error_description || body?.error?.message || body?.message || providerError || "TikTok request failed", "TIKTOK_REQUEST_FAILED", { status: response.status, error: providerError, providerError });
   }
   return body;
 }
@@ -137,55 +140,85 @@ export const tiktokService = {
     return { status: "connected" as const };
   },
 
-  async accessToken(userId: string) {
+  async accessToken(userId: string, forceRefresh = false) {
     ensureConfigured();
     let account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
     if (!account?.accessTokenEnc) throw AppError.notFound("TikTok is not connected");
-    if (!account.tokenExpiresAt || account.tokenExpiresAt.getTime() - Date.now() < 15 * 60 * 1000) {
-      if (!account.refreshTokenEnc) throw AppError.unauthorized("Your TikTok connection expired. Please reconnect TikTok.", "TIKTOK_REAUTH_REQUIRED");
-      await this.refresh(userId);
+    if (account.status === "REAUTH_REQUIRED") throw AppError.unauthorized("Your TikTok connection needs to be authorised again.", "TIKTOK_REAUTH_REQUIRED");
+    if (forceRefresh || !account.tokenExpiresAt || account.tokenExpiresAt.getTime() - Date.now() < 15 * 60 * 1000) {
+      await this.refresh(userId, forceRefresh);
       account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
     }
     if (!account?.accessTokenEnc) throw AppError.notFound("TikTok is not connected");
     return decrypt(account.accessTokenEnc);
   },
 
-  async refresh(userId: string) {
+  async refresh(userId: string, force = false) {
     ensureConfigured();
-    const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
-    if (!account?.refreshTokenEnc) throw AppError.badRequest("TikTok refresh is unavailable; reconnect TikTok", "TIKTOK_REFRESH_UNAVAILABLE");
+    return singleFlight("TIKTOK:" + userId, async () => {
+      const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
+      if (!account?.accessTokenEnc) throw AppError.notFound("TikTok is not connected");
+      if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() - Date.now() >= 15 * 60 * 1000) return { status: "already_fresh" as const };
+      if (!account.refreshTokenEnc) {
+        await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
+        throw AppError.unauthorized("Your TikTok connection expired. Please reconnect TikTok.", "TIKTOK_REAUTH_REQUIRED");
+      }
 
-    const token = await tokenRequest(new URLSearchParams({
-      client_key: env.TIKTOK_CLIENT_KEY,
-      client_secret: env.TIKTOK_CLIENT_SECRET,
-      grant_type: "refresh_token",
-      refresh_token: decrypt(account.refreshTokenEnc),
-    }));
-    if (!token?.access_token) throw AppError.badRequest("TikTok did not return a refreshed access token", "TIKTOK_REFRESH_INVALID");
-
-    await prisma.connectedAccount.update({
-      where: { id: account.id },
-      data: {
-        accessTokenEnc: encrypt(token.access_token),
-        refreshTokenEnc: token.refresh_token ? encrypt(token.refresh_token) : account.refreshTokenEnc,
-        scope: token.scope || account.scope,
-        tokenExpiresAt: token.expires_in ? new Date(Date.now() + Number(token.expires_in) * 1000) : account.tokenExpiresAt,
-      },
+      try {
+        const token = await tokenRequest(new URLSearchParams({
+          client_key: env.TIKTOK_CLIENT_KEY,
+          client_secret: env.TIKTOK_CLIENT_SECRET,
+          grant_type: "refresh_token",
+          refresh_token: decrypt(account.refreshTokenEnc),
+        }));
+        if (!token?.access_token) throw AppError.badRequest("TikTok did not return a refreshed access token", "TIKTOK_REFRESH_INVALID");
+        await prisma.connectedAccount.update({
+          where: { id: account.id },
+          data: {
+            accessTokenEnc: encrypt(token.access_token),
+            refreshTokenEnc: token.refresh_token ? encrypt(token.refresh_token) : account.refreshTokenEnc,
+            scope: token.scope || account.scope,
+            tokenExpiresAt: token.expires_in ? new Date(Date.now() + Number(token.expires_in) * 1000) : account.tokenExpiresAt,
+            status: "CONNECTED",
+            statusReason: null,
+            statusUpdatedAt: null,
+          },
+        });
+        return { status: "refreshed" as const };
+      } catch (error) {
+        if (isInvalidOAuthRefreshGrant(error)) {
+          await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() } });
+          throw AppError.unauthorized("Your TikTok connection expired. Please connect TikTok again.", "TIKTOK_REAUTH_REQUIRED");
+        }
+        throw error;
+      }
     });
-    return { status: "refreshed" as const };
+  },
+
+  async apiRequest(userId: string, url: string, init: RequestInit = {}) {
+    let token = await this.accessToken(userId);
+    const send = (accessToken: string) => request(url, {
+      ...init,
+      headers: { ...(init.headers || {}), Authorization: "Bearer " + accessToken },
+    });
+    try {
+      return await send(token);
+    } catch (error) {
+      if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
+      token = await this.accessToken(userId, true);
+      return send(token);
+    }
   },
 
   async me(userId: string) {
-    const response = await request(API_URL + "/v2/user/info/?fields=open_id,avatar_url,display_name", {
-      headers: { Authorization: "Bearer " + await this.accessToken(userId) },
-    });
+    const response = await this.apiRequest(userId, API_URL + "/v2/user/info/?fields=open_id,avatar_url,display_name");
     return response?.data?.user || response?.user || response;
   },
 
   async videos(userId: string) {
-    const response = await request(API_URL + "/v2/video/list/?fields=id,create_time,title,video_description,duration,cover_image_url,share_url,embed_link", {
+    const response = await this.apiRequest(userId, API_URL + "/v2/video/list/?fields=id,create_time,title,video_description,duration,cover_image_url,share_url,embed_link", {
       method: "POST",
-      headers: { Authorization: "Bearer " + await this.accessToken(userId), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ max_count: 20 }),
     });
     return response?.data || response;
