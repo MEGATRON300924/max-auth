@@ -162,11 +162,12 @@ export const githubService = {
     return decrypt(account.accessTokenEnc);
   },
 
-  async refresh(userId: string, force = false) {
+  async refresh(userId: string, force = false, expectedAccessToken?: string) {
     ensureConfigured();
     return singleFlight("GITHUB:" + userId, async () => {
       const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.GITHUB } });
       if (!account?.accessTokenEnc) throw AppError.notFound("GitHub is not connected");
+      if (expectedAccessToken && decrypt(account.accessTokenEnc) !== expectedAccessToken) return { status: "already_rotated" as const };
       if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) {
         return { status: "already_fresh" as const };
       }
@@ -216,7 +217,7 @@ export const githubService = {
       return await githubRequest(GITHUB_API_URL + path, { headers: { Authorization: "Bearer " + token } });
     } catch (error) {
       if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
-      await this.refresh(userId, true);
+      await this.refresh(userId, true, token);
       token = await this.accessToken(userId);
       return githubRequest(GITHUB_API_URL + path, { headers: { Authorization: "Bearer " + token } });
     }
