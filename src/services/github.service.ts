@@ -5,6 +5,8 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
+import { singleFlight } from "../utils/singleFlight";
 
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -48,7 +50,8 @@ async function githubRequest(url: string, init: RequestInit = {}) {
   });
   const body: any = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw AppError.badRequest(body?.message || body?.error_description || "GitHub request failed", "GITHUB_REQUEST_FAILED", { status: response.status });
+    const providerError = typeof body?.error === "string" ? body.error : body?.error?.message;
+    throw AppError.badRequest(body?.error_description || providerError || body?.message || "GitHub request failed", "GITHUB_REQUEST_FAILED", { status: response.status, error: providerError, providerError });
   }
   return body;
 }
@@ -123,13 +126,13 @@ export const githubService = {
         provider: ConnectedProvider.GITHUB,
         providerAccountId: String(profile.id),
         accessTokenEnc: encrypt(tokenResponse.access_token),
-        refreshTokenEnc: null,
+        refreshTokenEnc: tokenResponse.refresh_token ? encrypt(tokenResponse.refresh_token) : null,
         scope: tokenResponse.scope || null,
         tokenExpiresAt: tokenResponse.expires_in ? new Date(Date.now() + Number(tokenResponse.expires_in) * 1000) : null,
       },
       updateData: {
         accessTokenEnc: encrypt(tokenResponse.access_token),
-        refreshTokenEnc: null,
+        refreshTokenEnc: tokenResponse.refresh_token ? encrypt(tokenResponse.refresh_token) : null,
         scope: tokenResponse.scope || null,
         tokenExpiresAt: tokenResponse.expires_in ? new Date(Date.now() + Number(tokenResponse.expires_in) * 1000) : null,
       },
@@ -146,20 +149,84 @@ export const githubService = {
 
   async accessToken(userId: string) {
     ensureConfigured();
-    const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.GITHUB } });
+    let account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.GITHUB } });
+    if (!account?.accessTokenEnc) throw AppError.notFound("GitHub is not connected");
+    if (account.status === "REAUTH_REQUIRED") {
+      throw AppError.unauthorized("Your GitHub connection needs to be authorised again.", "GITHUB_REAUTH_REQUIRED");
+    }
+    if (account.tokenExpiresAt && account.tokenExpiresAt.getTime() <= Date.now() + 60_000) {
+      await this.refresh(userId);
+      account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.GITHUB } });
+    }
     if (!account?.accessTokenEnc) throw AppError.notFound("GitHub is not connected");
     return decrypt(account.accessTokenEnc);
   },
 
-  async me(userId: string) {
-    return githubRequest(GITHUB_API_URL + "/user", {
-      headers: { Authorization: "Bearer " + await this.accessToken(userId) },
+  async refresh(userId: string, force = false) {
+    ensureConfigured();
+    return singleFlight("GITHUB:" + userId, async () => {
+      const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.GITHUB } });
+      if (!account?.accessTokenEnc) throw AppError.notFound("GitHub is not connected");
+      if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) {
+        return { status: "already_fresh" as const };
+      }
+      if (!account.refreshTokenEnc) {
+        await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
+        throw AppError.unauthorized("Your GitHub connection expired. Please connect GitHub again.", "GITHUB_REAUTH_REQUIRED");
+      }
+
+      try {
+        const refreshed = await githubRequest(GITHUB_TOKEN_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            client_id: env.GITHUB_CLIENT_ID,
+            client_secret: env.GITHUB_CLIENT_SECRET,
+            grant_type: "refresh_token",
+            refresh_token: decrypt(account.refreshTokenEnc),
+          }),
+        });
+        if (!refreshed?.access_token) throw AppError.badRequest("GitHub did not return a refreshed access token", "GITHUB_REFRESH_INVALID");
+        await prisma.connectedAccount.update({
+          where: { id: account.id },
+          data: {
+            accessTokenEnc: encrypt(refreshed.access_token),
+            refreshTokenEnc: refreshed.refresh_token ? encrypt(refreshed.refresh_token) : account.refreshTokenEnc,
+            scope: refreshed.scope ?? account.scope,
+            tokenExpiresAt: refreshed.expires_in ? new Date(Date.now() + Number(refreshed.expires_in) * 1000) : account.tokenExpiresAt,
+            status: "CONNECTED",
+            statusReason: null,
+            statusUpdatedAt: null,
+          },
+        });
+        return { status: "refreshed" as const };
+      } catch (error) {
+        if (isInvalidOAuthRefreshGrant(error)) {
+          await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_invalid", statusUpdatedAt: new Date() } });
+          throw AppError.unauthorized("Your GitHub connection expired. Please connect GitHub again.", "GITHUB_REAUTH_REQUIRED");
+        }
+        throw error;
+      }
     });
   },
 
+  async apiRequest(userId: string, path: string) {
+    let token = await this.accessToken(userId);
+    try {
+      return await githubRequest(GITHUB_API_URL + path, { headers: { Authorization: "Bearer " + token } });
+    } catch (error) {
+      if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
+      await this.refresh(userId, true);
+      token = await this.accessToken(userId);
+      return githubRequest(GITHUB_API_URL + path, { headers: { Authorization: "Bearer " + token } });
+    }
+  },
+
+  async me(userId: string) {
+    return this.apiRequest(userId, "/user");
+  },
+
   async repos(userId: string) {
-    return githubRequest(GITHUB_API_URL + "/user/repos?sort=updated&per_page=100", {
-      headers: { Authorization: "Bearer " + await this.accessToken(userId) },
-    });
+    return this.apiRequest(userId, "/user/repos?sort=updated&per_page=100");
   },
 };
