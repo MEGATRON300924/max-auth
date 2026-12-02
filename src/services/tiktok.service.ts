@@ -140,24 +140,25 @@ export const tiktokService = {
     return { status: "connected" as const };
   },
 
-  async accessToken(userId: string, forceRefresh = false) {
+  async accessToken(userId: string, forceRefresh = false, expectedAccessToken?: string) {
     ensureConfigured();
     let account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
     if (!account?.accessTokenEnc) throw AppError.notFound("TikTok is not connected");
     if (account.status === "REAUTH_REQUIRED") throw AppError.unauthorized("Your TikTok connection needs to be authorised again.", "TIKTOK_REAUTH_REQUIRED");
     if (forceRefresh || !account.tokenExpiresAt || account.tokenExpiresAt.getTime() - Date.now() < 15 * 60 * 1000) {
-      await this.refresh(userId, forceRefresh);
+      await this.refresh(userId, forceRefresh, expectedAccessToken);
       account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
     }
     if (!account?.accessTokenEnc) throw AppError.notFound("TikTok is not connected");
     return decrypt(account.accessTokenEnc);
   },
 
-  async refresh(userId: string, force = false) {
+  async refresh(userId: string, force = false, expectedAccessToken?: string) {
     ensureConfigured();
     return singleFlight("TIKTOK:" + userId, async () => {
       const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.TIKTOK } });
       if (!account?.accessTokenEnc) throw AppError.notFound("TikTok is not connected");
+      if (expectedAccessToken && decrypt(account.accessTokenEnc) !== expectedAccessToken) return { status: "already_rotated" as const };
       if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() - Date.now() >= 15 * 60 * 1000) return { status: "already_fresh" as const };
       if (!account.refreshTokenEnc) {
         await prisma.connectedAccount.update({ where: { id: account.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
@@ -205,7 +206,7 @@ export const tiktokService = {
       return await send(token);
     } catch (error) {
       if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
-      token = await this.accessToken(userId, true);
+      token = await this.accessToken(userId, true, token);
       return send(token);
     }
   },
