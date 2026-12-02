@@ -27,12 +27,59 @@ export const subscriptionController = {
     try {
       const reference = typeof req.query.reference === "string" ? req.query.reference : "";
       await paystackService.verifyAndActivate(reference);
-      return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=success");
+      const payment = await prisma.billingPayment.findUnique({
+        where: { providerReference: reference },
+        select: { userId: true, tier: true, status: true },
+      });
+      if (!payment || payment.status !== "SUCCESS") {
+        throw new Error("Verified payment record was not marked successful.");
+      }
+      const confirmationPath: Record<string, string> = {
+        STUDENT: "max-student-confirmed",
+        PLUS: "max-plus-confirmed",
+        PRO: "max-pro-confirmed",
+        ULTRA: "max-ultra-confirmed",
+        ONE: "max-one-confirmed",
+      };
+      const slug = confirmationPath[payment.tier];
+      if (!slug) throw new Error("Unsupported MAX plan confirmation.");
+      return res.redirect(303,
+        `https://auth.max-ai.name.ng/${slug}/${encodeURIComponent(payment.userId)}/${encodeURIComponent(reference)}`
+      );
     } catch (error) {
       // The webhook remains the primary activation signal; the callback is a
       // server-side verification fallback and never trusts a browser status flag.
       return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=pending");
     }
+  },
+
+  async confirmation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.params.userId;
+      const sessionId = req.params.sessionId;
+      if (!userId || !sessionId || req.user!.sub !== userId) {
+        return res.status(404).json({ success: false, error: { code: "CONFIRMATION_NOT_FOUND", message: "This payment confirmation is not available for this account." } });
+      }
+      const payment = await prisma.billingPayment.findFirst({
+        where: { providerReference: sessionId, userId, status: "SUCCESS" },
+        select: { tier: true, environment: true, paidAt: true, currency: true, amountMinor: true },
+      });
+      if (!payment) {
+        return res.status(404).json({ success: false, error: { code: "CONFIRMATION_NOT_FOUND", message: "A successful payment for this MAX account could not be verified." } });
+      }
+      const plan = MAX_PLAN_CATALOG[payment.tier as keyof typeof MAX_PLAN_CATALOG];
+      if (!plan || payment.tier === "FREE") {
+        return res.status(404).json({ success: false, error: { code: "CONFIRMATION_NOT_FOUND", message: "The MAX plan confirmation could not be found." } });
+      }
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, {
+        plan: { code: plan.code, name: plan.name, features: plan.features },
+        environment: payment.environment,
+        paidAt: payment.paidAt,
+        currency: payment.currency,
+        amountMinor: payment.amountMinor,
+      });
+    } catch (error) { return next(error); }
   },
 
   async paystackWebhook(req: Request, res: Response, next: NextFunction) {
