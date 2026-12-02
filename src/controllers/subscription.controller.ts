@@ -39,7 +39,7 @@ export const subscriptionController = {
         where: { providerReference: reference },
         select: { environment: true },
       });
-      billingEnvironment = payment?.environment ?? "UNKNOWN";
+      billingEnvironment = payment?.environment === "TEST" ? "TEST" : payment?.environment === "LIVE" ? "LIVE" : "UNKNOWN";
       await paystackService.verifyAndActivate(reference);
       const environment = billingEnvironment === "TEST" ? "&environment=test" : "";
       return res.redirect(303, `https://api.max-ai.name.ng/subscription?payment=success${environment}`);
