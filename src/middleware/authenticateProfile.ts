@@ -14,7 +14,9 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
 
   try {
     const oauth = await oauthService.introspect(token);
-    if (!oauth.active) return authenticate(req, res, next);
+    if (!oauth.active) {
+      return next(AppError.unauthorized("Invalid or expired OAuth access token", "INVALID_OAUTH_TOKEN"));
+    }
 
     const canRead = oauth.scopes.includes("profile") ||
       oauth.scopes.includes("profile:read") ||
