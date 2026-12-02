@@ -102,12 +102,12 @@ export const xService = {
     return decrypt(account.accessTokenEnc);
   },
 
-  async refresh(userId: string) {
+  async refresh(userId: string, force = false) {
     ensureConfigured();
     return singleFlight("X:" + userId, async () => {
       const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.X } });
       if (!account?.accessTokenEnc) throw AppError.notFound("X is not connected");
-      if (account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) {
+      if (!force && account.tokenExpiresAt && account.tokenExpiresAt.getTime() > Date.now() + 60_000) {
         return { status: "already_fresh" as const };
       }
       if (!account.refreshTokenEnc) {
@@ -152,7 +152,7 @@ export const xService = {
       return await request(url, { headers: { Authorization: "Bearer " + token } });
     } catch (error) {
       if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
-      await this.refresh(userId);
+      await this.refresh(userId, true);
       token = await this.accessToken(userId);
       return request(url, { headers: { Authorization: "Bearer " + token } });
     }
