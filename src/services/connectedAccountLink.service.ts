@@ -28,7 +28,12 @@ export async function linkConnectedAccount(input: LinkConnectedAccountInput) {
     }
     return prisma.connectedAccount.update({
       where: { id: existing.id },
-      data: input.updateData,
+      data: {
+        ...input.updateData,
+        status: "CONNECTED",
+        statusReason: null,
+        statusUpdatedAt: null,
+      },
     });
   }
 
@@ -48,7 +53,12 @@ export async function linkConnectedAccount(input: LinkConnectedAccountInput) {
     }
     return prisma.connectedAccount.update({
       where: { id: raced.id },
-      data: input.updateData,
+      data: {
+        ...input.updateData,
+        status: "CONNECTED",
+        statusReason: null,
+        statusUpdatedAt: null,
+      },
     });
   }
 }
