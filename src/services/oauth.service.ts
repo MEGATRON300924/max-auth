@@ -9,7 +9,7 @@ import jwt from "jsonwebtoken";
 import { createHmac, timingSafeEqual, randomUUID } from "crypto";
 import { calculateIdleExpiry, wasRotatedRecently } from "../security/sessionPolicy";
 
-export const MAX_OAUTH_SCOPES = ["openid", "profile", "email", "offline_access", "profile:read", "profile:write", "email:read", "account:read", "identity:read", "memory:read", "memory:write", "connected-apps:read", "developer:manage", "business:read", "business:manage", "business:members:read", "business:members:manage", "business:apps:manage"];
+export const MAX_OAUTH_SCOPES = ["openid", "profile", "email", "offline_access", "profile:read", "profile:write", "email:read", "account:read", "identity:read", "memory:read", "memory:write", "connected-apps:read", "home:devices:read", "home:devices:control", "developer:manage", "business:read", "business:manage", "business:members:read", "business:members:manage", "business:apps:manage"];
 const DEFAULT_SCOPES = ["openid", "profile", "email"];
 const expiry = (minutes: number) => new Date(Date.now() + minutes * 60 * 1000);
 const days = (value: number) => new Date(Date.now() + value * 24 * 60 * 60 * 1000);
