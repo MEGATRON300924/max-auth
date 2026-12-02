@@ -3,6 +3,7 @@ import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
 import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import { paystackService, identifyPaystackWebhookEnvironment } from "../services/paystack.service";
+import { logger } from "../utils/logger";
 
 export const subscriptionController = {
   async plans(_req: Request, res: Response) {
@@ -23,15 +24,50 @@ export const subscriptionController = {
     } catch (error) { return next(error); }
   },
 
-  async callback(req: Request, res: Response, next: NextFunction) {
+  async callback(req: Request, res: Response) {
+    const reference = typeof req.query.reference === "string" ? req.query.reference : "";
     try {
-      const reference = typeof req.query.reference === "string" ? req.query.reference : "";
+      if (!reference) {
+        logger.warn("Paystack returned to MAX Auth without a transaction reference", {
+          requestId: req.requestId,
+        });
+        return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=error");
+      }
+
       await paystackService.verifyAndActivate(reference);
       return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=success");
     } catch (error) {
-      // The webhook remains the primary activation signal; the callback is a
-      // server-side verification fallback and never trusts a browser status flag.
-      return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=pending");
+      // Never trust a browser-supplied status. Verify against Paystack using the
+      // environment stored with the original payment, and log safe diagnostics.
+      const payment = reference
+        ? await prisma.billingPayment.findUnique({
+            where: { providerReference: reference },
+            select: { environment: true },
+          }).catch(() => null)
+        : null;
+      const candidate = error as { code?: unknown; message?: unknown; statusCode?: unknown };
+      const errorCode = typeof candidate?.code === "string" ? candidate.code : "UNKNOWN_ERROR";
+      const errorMessage = typeof candidate?.message === "string" ? candidate.message : "Unknown callback verification error";
+      logger.warn("Paystack callback verification failed", {
+        reference,
+        environment: payment?.environment ?? "UNKNOWN",
+        errorCode,
+        errorMessage,
+        statusCode: typeof candidate?.statusCode === "number" ? candidate.statusCode : undefined,
+        requestId: req.requestId,
+      });
+
+      // A confirmed non-success or a mismatch is a failed payment. Temporary
+      // provider/configuration errors stay pending so a valid webhook can still
+      // complete the transaction independently.
+      const failedCodes = new Set([
+        "PAYMENT_VERIFICATION_FAILED",
+        "PAYMENT_ACCOUNT_MISMATCH",
+        "PAYMENT_PLAN_MISMATCH",
+        "PAYMENT_NOT_FOUND",
+      ]);
+      const result = failedCodes.has(errorCode) ? "failed" : "pending";
+      return res.redirect(303, `https://api.max-ai.name.ng/subscription?payment=${result}`);
     }
   },
 
