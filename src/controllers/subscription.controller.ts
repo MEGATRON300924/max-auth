@@ -35,7 +35,12 @@ export const subscriptionController = {
       }
 
       await paystackService.verifyAndActivate(reference);
-      return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=success");
+      const verifiedPayment = await prisma.billingPayment.findUnique({
+        where: { providerReference: reference },
+        select: { environment: true },
+      });
+      const environment = verifiedPayment?.environment === "TEST" ? "&environment=test" : "";
+      return res.redirect(303, `https://api.max-ai.name.ng/subscription?payment=success${environment}`);
     } catch (error) {
       // Never trust a browser-supplied status. Verify against Paystack using the
       // environment stored with the original payment, and log safe diagnostics.
