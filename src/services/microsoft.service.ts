@@ -174,7 +174,7 @@ export const microsoftService = {
     return { status: "connected" as const };
   },
 
-  async accessToken(userId: string, requiredScopes: string[], forceRefresh = false) {
+  async accessToken(userId: string, requiredScopes: string[], forceRefresh = false, expectedAccessToken?: string) {
     ensureConfigured();
     let account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.MICROSOFT } });
     if (!account?.accessTokenEnc) throw AppError.notFound("Microsoft is not connected");
@@ -190,6 +190,7 @@ export const microsoftService = {
       await singleFlight("MICROSOFT:" + userId, async () => {
         const latest = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.MICROSOFT } });
         if (!latest?.accessTokenEnc) throw AppError.notFound("Microsoft is not connected");
+        if (expectedAccessToken && decrypt(latest.accessTokenEnc) !== expectedAccessToken) return;
         if (!forceRefresh && latest.tokenExpiresAt && latest.tokenExpiresAt.getTime() > Date.now() + 60_000) return;
         if (!latest.refreshTokenEnc) {
           await prisma.connectedAccount.update({ where: { id: latest.id }, data: { status: "REAUTH_REQUIRED", statusReason: "refresh_token_missing", statusUpdatedAt: new Date() } });
@@ -244,7 +245,7 @@ export const microsoftService = {
       return await send(accessToken);
     } catch (error) {
       if (!(error instanceof AppError) || (error.details as { status?: number } | undefined)?.status !== 401) throw error;
-      accessToken = await this.accessToken(userId, requiredScopes, true);
+      accessToken = await this.accessToken(userId, requiredScopes, true, accessToken);
       return send(accessToken);
     }
   },
