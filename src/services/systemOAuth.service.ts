@@ -1,6 +1,7 @@
 import { prisma } from "../database/prisma";
 import { hashPassword } from "../security/password";
 import { generateOpaqueToken } from "../security/tokens";
+import { env } from "../config/env";
 
 export const DEVELOPER_PLATFORM_CLIENT_ID = "max_client_developers_platform_v1";
 const DEVELOPER_PLATFORM_REDIRECT_URI = "https://developers.max-ai.name.ng/auth/callback";
@@ -55,5 +56,45 @@ export async function ensureSystemOAuthClients() {
     if (!isUniqueConstraintError(error)) throw error;
     const raced = await prisma.oAuthClient.findUnique({ where: { clientId: DEVELOPER_PLATFORM_CLIENT_ID } });
     if (!raced) throw error;
+  }
+  
+  // Register the ecosystem's Google OAuth credentials as a confidential MAX Auth
+  // client for Google Home account linking. Store only an Argon2 hash of the secret.
+  const googleClientId = env.GOOGLE_CLIENT_ID.trim();
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET;
+  if (googleClientId && googleClientSecret) {
+    const googleHomeRedirectUri = "https://oauth-redirect.googleusercontent.com/r/max-ai-002f57";
+    const googleHomeScopes = ["openid", "profile", "email", "offline_access", "home:devices:read", "home:devices:control"];
+    const googleClient = await prisma.oAuthClient.findUnique({ where: { clientId: googleClientId } });
+    const clientSecretHash = await hashPassword(googleClientSecret);
+    if (googleClient) {
+      await prisma.oAuthClient.update({
+        where: { id: googleClient.id },
+        data: {
+          clientSecretHash,
+          name: googleClient.name || "MAX Home (Google Home)",
+          redirectUris: [...new Set([...googleClient.redirectUris, googleHomeRedirectUri])],
+          scopes: [...new Set([...googleClient.scopes, ...googleHomeScopes])],
+          isConfidential: true,
+        },
+      });
+    } else {
+      try {
+        await prisma.oAuthClient.create({
+          data: {
+            clientId: googleClientId,
+            clientSecretHash,
+            name: "MAX Home (Google Home)",
+            ownerId: null,
+            redirectUris: [googleHomeRedirectUri],
+            scopes: googleHomeScopes,
+            isConfidential: true,
+            isActive: true,
+          },
+        });
+      } catch (error) {
+        if (!isUniqueConstraintError(error)) throw error;
+      }
+    }
   }
 }
