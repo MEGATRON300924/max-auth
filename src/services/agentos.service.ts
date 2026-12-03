@@ -154,12 +154,10 @@ export const agentOsService = {
         const userId = customerId || existingPayment?.userId || existingSubscription?.userId;
         if (!tier || !userId || !Object.prototype.hasOwnProperty.call(planLinks(), tier)) return;
 
-        // For the initial payment, require the plan link configured for this tier.
-        // Renewal events carry AgentaOS metadata and are matched through subscriptionId.
-        if (!renewal && !existingPayment && data.link_id !== linkIdPublicTokenNotComparable) {
-          // The first checkout is also tied to our account through signed metadata;
-          // link token is intentionally not compared with the private link UUID.
-        }
+        // First purchases must match the pending server-created checkout record.
+        // Renewal events are matched through the AgentaOS subscription ID.
+        if (!renewal && (!existingPayment || existingPayment.userId !== userId || existingPayment.tier !== tier || existingPayment.environment !== environment)) return;
+        if (renewal && !existingSubscription) return;
         const paidAt = new Date();
         const amountMinor = Math.round(Number(data.amount || 0) * 100);
         if (!Number.isFinite(amountMinor) || amountMinor < 0) return;
@@ -235,11 +233,12 @@ export const agentOsService = {
         }
         if (!subscription) return;
         const tier = tierForLink(data.link_id) || subscription.tier as MaxPaidPlanCode;
-        const status = event.type === "subscription.payment_failed" ? "PAST_DUE"
+        const status = event.type === "subscription.created" ? "PENDING"
+          : event.type === "subscription.payment_failed" ? "PAST_DUE"
           : event.type === "subscription.canceled" ? "CANCELLED"
-          : data.status === "trialing" ? "ACTIVE"
+          : data.status === "trialing" || data.status === "active" ? "ACTIVE"
           : data.status === "past_due" || data.status === "unpaid" ? "PAST_DUE"
-          : "ACTIVE";
+          : subscription.status;
         const periodEnd = typeof data.current_period_end === "string" ? new Date(data.current_period_end) : subscription.currentPeriodEnd;
         await prisma.$transaction(async (tx) => {
           await tx.subscription.update({
