@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { authenticate } from "../middleware/authenticate";
+import { authenticate, optionalAuthenticate } from "../middleware/authenticate";
 import { subscriptionController } from "../controllers/subscription.controller";
 
 const router = Router();
 
-router.get("/plans", subscriptionController.plans);
+router.get("/plans", optionalAuthenticate, subscriptionController.plans);
 router.get("/callback", subscriptionController.callback);
 router.post("/paystack/webhook", subscriptionController.paystackWebhook);
 router.post("/agentaos/webhook", subscriptionController.agentOsWebhook);

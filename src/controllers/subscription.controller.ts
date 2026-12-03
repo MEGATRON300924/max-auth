@@ -7,29 +7,40 @@ import { agentOsService, verifyAgentOsWebhook } from "../services/agentos.servic
 import { logger } from "../utils/logger";
 
 export const subscriptionController = {
-  async plans(_req: Request, res: Response) {
-    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
-    return ok(res, { plans: Object.values(MAX_PLAN_CATALOG) });
+  async plans(req: Request, res: Response) {
+    const country = req.user
+      ? (await prisma.user.findUnique({ where: { id: req.user.sub }, select: { country: true } }))?.country?.toUpperCase() ?? null
+      : null;
+    const currency = country === "NG" ? "NGN" : "USD";
+    const provider = country === "NG" ? "PAYSTACK" : "AGENTAOS";
+    const plans = Object.values(MAX_PLAN_CATALOG).map((plan) => ({
+      ...plan,
+      monthly: { [currency]: plan.monthly[currency] },
+    }));
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { country, currency, provider, plans });
   },
 
 
   async checkout(req: Request, res: Response, next: NextFunction) {
     try {
-      const { planCode, currency = "NGN", provider = "PAYSTACK" } = req.body ?? {};
-      if (typeof planCode !== "string") {
-        return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Choose a supported MAX plan." } });
+      const { planCode } = req.body ?? {};
+      if (typeof planCode !== "string" || !Object.prototype.hasOwnProperty.call(MAX_PLAN_CATALOG, planCode) || planCode === "FREE") {
+        return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Choose a supported MAX paid plan." } });
       }
-      if (provider === "AGENTAOS" && currency === "USD") {
-        const checkout = await agentOsService.initializeCheckout(req.user!.sub, planCode);
-        res.setHeader("Cache-Control", "no-store");
-        return ok(res, checkout, 201);
+      const account = await prisma.user.findUnique({
+        where: { id: req.user!.sub },
+        select: { country: true },
+      });
+      const country = account?.country?.trim().toUpperCase();
+      if (!country || !/^[A-Z]{2}$/.test(country)) {
+        return res.status(409).json({ success: false, error: { code: "COUNTRY_NOT_SET", message: "Set your country in your MAX Account before choosing a subscription." } });
       }
-      if (provider === "PAYSTACK" && currency === "NGN") {
-        const checkout = await paystackService.initializeCheckout(req.user!.sub, planCode);
-        res.setHeader("Cache-Control", "no-store");
-        return ok(res, checkout, 201);
-      }
-      return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Use AgentOS for USD payments or Paystack for NGN payments." } });
+      const checkout = country === "NG"
+        ? await paystackService.initializeCheckout(req.user!.sub, planCode)
+        : await agentOsService.initializeCheckout(req.user!.sub, planCode);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { ...checkout, country, provider: country === "NG" ? "PAYSTACK" : "AGENTAOS", currency: country === "NG" ? "NGN" : "USD" }, 201);
     } catch (error) { return next(error); }
   },
 
