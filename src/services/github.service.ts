@@ -151,9 +151,9 @@ export const githubService = {
       },
       updateData: {
         accessTokenEnc: encrypt(tokenResponse.access_token),
-        refreshTokenEnc: tokenResponse.refresh_token ? encrypt(tokenResponse.refresh_token) : null,
+        refreshTokenEnc,
         scope: tokenResponse.scope || null,
-        tokenExpiresAt: tokenResponse.expires_in ? new Date(Date.now() + Number(tokenResponse.expires_in) * 1000) : null,
+        tokenExpiresAt,
       },
     });
 
