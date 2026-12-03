@@ -311,6 +311,7 @@ export const paystackService = {
               provider: "PAYSTACK",
               environment,
               providerCustomerCode: data.customer?.customer_code || null,
+              providerEmailToken: typeof data.email_token === "string" ? data.email_token : null,
               providerSubscriptionCode: code,
               ...(data.next_payment_date ? { currentPeriodEnd: new Date(data.next_payment_date) } : {}),
             };
