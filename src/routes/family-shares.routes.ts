@@ -4,7 +4,6 @@ import { authenticate } from "../middleware/authenticate";
 import { prisma } from "../database/prisma";
 import { AppError } from "../utils/AppError";
 import { ok } from "../utils/response";
-import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 
 const router = Router();
 const memberSchema = z.object({ memberUserId: z.string().uuid() }).strict();
