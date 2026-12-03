@@ -131,6 +131,26 @@ export const agentOsService = {
     return { authorizationUrl: session.checkout_url, checkoutUrl: session.checkout_url, sessionId: session.session_id, provider: "AGENTAOS", currency: "USD" };
   },
 
+  async cancelSubscription(userId: string) {
+    const subscription = await prisma.subscription.findFirst({
+      where: { userId, provider: "AGENTAOS", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!subscription) throw AppError.notFound("No active AgentOS subscription was found.", "SUBSCRIPTION_NOT_FOUND");
+    if (subscription.cancelAtPeriodEnd || subscription.status === "CANCEL_AT_PERIOD_END") return { cancelAtPeriodEnd: true, currentPeriodEnd: subscription.currentPeriodEnd };
+    if (!subscription.providerSubscriptionCode) throw AppError.conflict("AgentOS has not linked a cancellable subscription to this MAX account yet.", "AGENTAOS_CANCELLATION_UNAVAILABLE");
+    await agentOsRequest<Record<string, unknown>>(
+      `/gateway/subscriptions/${encodeURIComponent(subscription.providerSubscriptionCode)}/cancel`,
+      { atPeriodEnd: true },
+      "LIVE",
+    );
+    const updated = await prisma.subscription.update({
+      where: { id: subscription.id },
+      data: { cancelAtPeriodEnd: true, status: "CANCEL_AT_PERIOD_END" },
+    });
+    return { cancelAtPeriodEnd: true, currentPeriodEnd: updated.currentPeriodEnd };
+  },
+
   async handleWebhook(event: AgentOsEvent) {
     const data = event.data ?? {};
     const liveMode = data.livemode === true;
