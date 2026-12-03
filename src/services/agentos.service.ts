@@ -189,9 +189,11 @@ export const agentOsService = {
             await tx.user.update({ where: { id: userId }, data: { subscriptionTier: tier } });
           }
           if (subscriptionId || existingSubscription) {
+            const nextMonthlyPeriodEnd = new Date(paidAt);
+            nextMonthlyPeriodEnd.setUTCMonth(nextMonthlyPeriodEnd.getUTCMonth() + 1);
             const periodEnd = existingSubscription?.currentPeriodEnd && existingSubscription.currentPeriodEnd > paidAt
               ? existingSubscription.currentPeriodEnd
-              : new Date(paidAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+              : nextMonthlyPeriodEnd;
             const subscriptionData = {
               tier,
               billingInterval: "monthly",
