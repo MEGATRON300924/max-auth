@@ -334,3 +334,16 @@ MAX AUTH INTEGRATION AUDIT — 2026-11-12
 
 - Validation: GitHub Actions CI run #648 succeeded on the PR head. Prisma client generation, production prestart validation, TypeScript build, and all Jest tests passed (7 suites / 33 tests), including the new connected-account OAuth middleware tests. Existing moderate dependency audit advisories were reported but did not fail the configured CI gates.
 - Production verification is still pending because this PR has not been merged/deployed and no user OAuth token was used in a live request.
+
+
+## 2026-12-03 — MAX subscription management and cancellation
+- Added an authenticated `POST /api/v1/subscriptions/cancel` endpoint. It cancels only the signed-in user's latest active LIVE recurring subscription and schedules cancellation at the end of the paid period; it does not request an immediate termination or refund.
+- Paystack cancellation uses the provider's `/subscription/disable` endpoint and the subscription's `code` + `email_token`. Added nullable `providerEmailToken` to the Subscription model, persist it from Paystack's `subscription.create` webhook, and add an additive migration. If Paystack has not supplied the token, MAX Auth refuses to pretend cancellation succeeded and returns a support-needed error.
+- AgentOS cancellation uses `POST /gateway/subscriptions/{id}/cancel` with `atPeriodEnd: true`; MAX Auth updates local cancellation state only after the provider accepts the request.
+- `GET /subscriptions/me` now exposes the internal subscription record ID for the management UI.
+- Backend PR #62: https://github.com/MEGATRON300924/max-auth/pull/62. GitHub Actions CI run #47131207366 passed, including Prisma generation, production migration prestart validation, TypeScript build, security tests and dependency checks.
+- MAX Auth frontend PR #45: https://github.com/MEGATRON300924/max-auth-frontend/pull/45. Added `/subscriptions` as an alias to the existing plans page and `/subscriptions/manage` as the dedicated plan-management page. It shows current plan/status/provider/period end, expandable plan benefit details, usage/storage allowances, other plans, and a confirmation-based cancellation action. No sidebar item was added.
+- Frontend GitHub Actions CI run #47131309703 passed. Vercel preview for commit `eb1a74fc9390a7c1529f581fa76c9b3eb9292e68` is still building; do not treat it as deployed or production-ready until the deployment is READY and the page is smoke-tested.
+- MAX Chat PR #85: https://github.com/MEGATRON300924/max-chat/pull/85. Routes the paid-plan popover's Manage subscription action to `https://api.max-ai.name.ng/subscriptions`; signed-out Explore plans and the sidebar plans link remain unchanged.
+- None of these three PRs has been merged or deployed to production. Merge backend PR #62 first, then frontend PR #45, then MAX Chat PR #85. After deployment, test cancellation only against a test subscription or with explicit approval before any live cancellation.
+- Pending: verify the Vercel preview and current top-bar text report. The user's last description of the remaining top-bar text was cut off, so request the exact text or a screenshot before changing that element.
