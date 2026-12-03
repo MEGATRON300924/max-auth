@@ -49,8 +49,11 @@ async function githubRequest(url: string, init: RequestInit = {}) {
     },
   });
   const body: any = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const providerError = typeof body?.error === "string" ? body.error : body?.error?.message;
+  const providerError = typeof body?.error === "string" ? body.error : body?.error?.message;
+  // GitHub's OAuth token endpoint can return OAuth errors in a JSON body even
+  // when the HTTP response itself is successful. Treat those as provider
+  // failures so refresh-token revocation is detected and persisted correctly.
+  if (!response.ok || (url === GITHUB_TOKEN_URL && providerError)) {
     throw AppError.badRequest(body?.error_description || providerError || body?.message || "GitHub request failed", "GITHUB_REQUEST_FAILED", { status: response.status, error: providerError, providerError });
   }
   return body;
@@ -117,6 +120,22 @@ export const githubService = {
     });
     if (existing && existing.userId !== oauthState.userId) throw AppError.conflict("This GitHub account is already connected to another MAX Account");
 
+    // Preserve a previously stored refresh token if GitHub does not rotate it
+    // during a fresh authorization. Never overwrite a valid refresh token with
+    // null merely because the provider omitted refresh_token in this response.
+    const refreshTokenEnc = tokenResponse.refresh_token
+      ? encrypt(tokenResponse.refresh_token)
+      : existing?.refreshTokenEnc ?? null;
+    const tokenExpiresAt = tokenResponse.expires_in
+      ? new Date(Date.now() + Number(tokenResponse.expires_in) * 1000)
+      : null;
+    if (tokenExpiresAt && !refreshTokenEnc) {
+      throw AppError.badRequest(
+        "GitHub returned an expiring access token without a refresh token. Check the GitHub App's user-token expiration configuration and reconnect after correcting it.",
+        "GITHUB_REFRESH_TOKEN_MISSING",
+      );
+    }
+
     await linkConnectedAccount({
       userId: oauthState.userId,
       provider: ConnectedProvider.GITHUB,
@@ -126,9 +145,9 @@ export const githubService = {
         provider: ConnectedProvider.GITHUB,
         providerAccountId: String(profile.id),
         accessTokenEnc: encrypt(tokenResponse.access_token),
-        refreshTokenEnc: tokenResponse.refresh_token ? encrypt(tokenResponse.refresh_token) : null,
+        refreshTokenEnc,
         scope: tokenResponse.scope || null,
-        tokenExpiresAt: tokenResponse.expires_in ? new Date(Date.now() + Number(tokenResponse.expires_in) * 1000) : null,
+        tokenExpiresAt,
       },
       updateData: {
         accessTokenEnc: encrypt(tokenResponse.access_token),
