@@ -31,6 +31,16 @@ export const personalizationService = {
       select: {
         id: true,
         status: true,
+        familyConsentAsChild: {
+          where: { status: "APPROVED" },
+          take: 1,
+          select: {
+            ageGroup: true,
+            status: true,
+            approvedAt: true,
+            parentUserId: true,
+          },
+        },
         username: true,
         country: true,
         displayName: true,
@@ -72,6 +82,17 @@ export const personalizationService = {
         timezone: user.timezone,
         subscriptionTier: user.subscriptionTier,
       },
+      childSafety: (() => {
+        const approvedConsent = user.familyConsentAsChild[0];
+        if (!approvedConsent) return { isMinor: false, parentalConsentStatus: "NOT_APPLICABLE" };
+        return {
+          isMinor: true,
+          ageGroup: approvedConsent.ageGroup,
+          parentalConsentStatus: approvedConsent.status,
+          guardianAccountLinked: Boolean(approvedConsent.parentUserId),
+          consentApprovedAt: approvedConsent.approvedAt?.toISOString() || null,
+        };
+      })(),
       profile: {
         interests: parseJson(user.aiProfile?.interests),
         preferences: parseJson(user.aiProfile?.preferences),
