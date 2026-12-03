@@ -233,7 +233,7 @@ export const agentOsService = {
         }
         if (!subscription) return;
         const tier = tierForLink(data.link_id) || subscription.tier as MaxPaidPlanCode;
-        const status = event.type === "subscription.created" ? "PENDING"
+        const status = event.type === "subscription.created" ? (subscription.status === "ACTIVE" ? "ACTIVE" : "PENDING")
           : event.type === "subscription.payment_failed" ? "PAST_DUE"
           : event.type === "subscription.canceled" ? "CANCELLED"
           : data.status === "trialing" || data.status === "active" ? "ACTIVE"
