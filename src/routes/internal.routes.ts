@@ -226,28 +226,48 @@ router.post("/users/:userId/spotify/player/previous", internalSpotifyController.
 router.get("/users/:userId/subscription-entitlements", async (req, res, next) => {
   try {
     const userId = req.params.userId;
-    const [user, subscription] = await Promise.all([
+    const [user, subscription, familyShare] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId }, select: { subscriptionTier: true, status: true } }),
       prisma.subscription.findFirst({
-        where: { userId, status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END"] } },
+        where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
         orderBy: { createdAt: "desc" },
         select: { tier: true, status: true, currentPeriodEnd: true, cancelAtPeriodEnd: true }
+      }),
+      prisma.maxHomeFamilyShare.findUnique({
+        where: { memberUserId: userId },
+        include: { owner: { select: { username: true } } }
       })
     ]);
     if (!user || user.status !== "ACTIVE") {
       return res.status(404).json({ success: false, error: { code: "ACTIVE_USER_NOT_FOUND", message: "Active MAX Auth user not found." } });
     }
-    const tier = subscription?.tier ?? user.subscriptionTier;
+    const subscriptionValid = !!subscription && (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > new Date());
+    const tier = subscriptionValid ? subscription!.tier : user.subscriptionTier;
     const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
+    let sharedHomeEntitlement = false;
+    let sharedBy: string | null = null;
+    if (familyShare?.status === "ACTIVE") {
+      const ownerSubscription = await prisma.subscription.findFirst({
+        where: { userId: familyShare.ownerUserId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
+        orderBy: { createdAt: "desc" },
+        select: { currentPeriodEnd: true }
+      });
+      sharedHomeEntitlement = !!ownerSubscription && (!ownerSubscription.currentPeriodEnd || ownerSubscription.currentPeriodEnd > new Date());
+      if (sharedHomeEntitlement) sharedBy = familyShare.owner.username;
+      else await prisma.maxHomeFamilyShare.updateMany({ where: { id: familyShare.id, status: "ACTIVE" }, data: { status: "SUSPENDED" } });
+    }
     res.setHeader("Cache-Control", "no-store");
     return ok(res, {
       userId,
       tier,
       limits: plan.limits,
       features: plan.features,
-      subscriptionStatus: subscription?.status ?? "FREE",
-      currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
-      cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false
+      subscriptionStatus: subscriptionValid ? subscription?.status : "FREE",
+      currentPeriodEnd: subscriptionValid ? subscription?.currentPeriodEnd ?? null : null,
+      cancelAtPeriodEnd: subscriptionValid ? subscription?.cancelAtPeriodEnd ?? false : false,
+      maxHomePremium: sharedHomeEntitlement || (subscriptionValid && ["PLUS", "PRO", "ULTRA", "ONE"].includes(subscription!.tier)),
+      maxHomeShared: sharedHomeEntitlement,
+      maxHomeSharedBy: sharedBy
     });
   } catch (error) { next(error); }
 });
