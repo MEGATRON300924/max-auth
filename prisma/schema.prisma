@@ -175,6 +175,8 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
   subscriptions       Subscription[]
+  familySharesOwned   MaxHomeFamilyShare[] @relation("MaxHomeFamilyShareOwner")
+  familySharesReceived MaxHomeFamilyShare[] @relation("MaxHomeFamilyShareMember")
   billingPayments     BillingPayment[]
   sessions            Session[]
   devices             Device[]
@@ -898,4 +900,20 @@ model SystemSetting {
   value     Json
   updatedAt DateTime @updatedAt @map("updated_at")
   @@map("system_settings")
+}
+
+
+model MaxHomeFamilyShare {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerUserId String   @db.Uuid
+  memberUserId String  @unique @db.Uuid
+  status      String   @default("ACTIVE") @db.VarChar(16)
+  grantedAt   DateTime @default(now())
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owner       User     @relation("MaxHomeFamilyShareOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  member      User     @relation("MaxHomeFamilyShareMember", fields: [memberUserId], references: [id], onDelete: Cascade)
+  @@index([ownerUserId, status])
+  @@map("max_home_family_shares")
 }
