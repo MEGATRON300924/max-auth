@@ -34,29 +34,29 @@ export async function ensureSystemOAuthClients() {
         },
       });
     }
+  } else {
+    try {
+      await prisma.oAuthClient.create({
+        data: {
+          clientId: DEVELOPER_PLATFORM_CLIENT_ID,
+          clientSecretHash: await hashPassword(generateOpaqueToken(32)),
+          name: SYSTEM_CLIENT_NAME,
+          ownerId: null,
+          redirectUris: [DEVELOPER_PLATFORM_REDIRECT_URI],
+          scopes: SYSTEM_CLIENT_SCOPES,
+          isConfidential: false,
+          isActive: true,
+        },
+      });
+    } catch (error) {
+      // Multiple instances may initialize at the same time. A unique-key race
+      // means another instance created the reserved client first.
+      if (!isUniqueConstraintError(error)) throw error;
+      const raced = await prisma.oAuthClient.findUnique({ where: { clientId: DEVELOPER_PLATFORM_CLIENT_ID } });
+      if (!raced) throw error;
+    }
   }
 
-  try {
-    await prisma.oAuthClient.create({
-      data: {
-        clientId: DEVELOPER_PLATFORM_CLIENT_ID,
-        clientSecretHash: await hashPassword(generateOpaqueToken(32)),
-        name: SYSTEM_CLIENT_NAME,
-        ownerId: null,
-        redirectUris: [DEVELOPER_PLATFORM_REDIRECT_URI],
-        scopes: SYSTEM_CLIENT_SCOPES,
-        isConfidential: false,
-        isActive: true,
-      },
-    });
-  } catch (error) {
-    // Multiple instances may initialize at the same time. A unique-key race
-    // means another instance created the reserved client first.
-    if (!isUniqueConstraintError(error)) throw error;
-    const raced = await prisma.oAuthClient.findUnique({ where: { clientId: DEVELOPER_PLATFORM_CLIENT_ID } });
-    if (!raced) throw error;
-  }
-  
   // Register the ecosystem's Google OAuth credentials as a confidential MAX Auth
   // client for Google Home account linking. Store only an Argon2 hash of the secret.
   const googleClientId = env.GOOGLE_CLIENT_ID.trim();
