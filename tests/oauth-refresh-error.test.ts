@@ -29,6 +29,15 @@ describe("isInvalidOAuthRefreshGrant", () => {
     )).toBe(true);
   });
 
+  it("recognises GitHub OAuth errors returned in a successful HTTP response body", () => {
+    expect(isInvalidOAuthRefreshGrant(
+      AppError.badRequest("The refresh token is invalid or expired", "GITHUB_REQUEST_FAILED", {
+        status: 200,
+        providerError: "invalid_grant",
+      }),
+    )).toBe(true);
+  });
+
   it("recognises X's explicit invalid_grant response", () => {
     expect(isInvalidOAuthRefreshGrant(
       AppError.badRequest("invalid_grant", "X_REQUEST_FAILED", {
