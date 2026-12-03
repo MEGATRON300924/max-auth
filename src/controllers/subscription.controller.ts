@@ -126,11 +126,11 @@ export const subscriptionController = {
         (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
       const tier = user.username.toLowerCase() === "zionopaaje"
         ? "ONE"
-        : subscription?.provider === "PAYSTACK"
-          ? subscriptionIsEntitled
-            ? subscription.tier
-            : user.subscriptionTier === subscription.tier ? "FREE" : user.subscriptionTier
-          : subscriptionIsEntitled ? subscription!.tier : user.subscriptionTier;
+        : subscriptionIsEntitled
+          ? subscription!.tier
+          : subscription && user.subscriptionTier === subscription.tier
+            ? "FREE"
+            : user.subscriptionTier;
       const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
