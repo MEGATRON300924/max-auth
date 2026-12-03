@@ -223,6 +223,66 @@ router.put("/users/:userId/spotify/player/pause", internalSpotifyController.paus
 router.post("/users/:userId/spotify/player/next", internalSpotifyController.next);
 router.post("/users/:userId/spotify/player/previous", internalSpotifyController.previous);
 
+router.get("/users/:userId/family-shares", async (req, res, next) => {
+  try {
+    const ownerUserId = req.params.userId;
+    const subscription = await prisma.subscription.findFirst({
+      where: { userId: ownerUserId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
+      orderBy: { createdAt: "desc" },
+      select: { tier: true, currentPeriodEnd: true }
+    });
+    const eligible = !!subscription && (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > new Date()) && subscription.tier !== "FREE";
+    const shares = await prisma.maxHomeFamilyShare.findMany({
+      where: { ownerUserId, status: "ACTIVE" },
+      include: { member: { select: { id: true, username: true, displayName: true } } },
+      orderBy: { grantedAt: "asc" }
+    });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { eligible, ownerPlan: eligible ? subscription?.tier : null, limit: 4, used: shares.length, available: Math.max(0, 4 - shares.length), shares });
+  } catch (error) { next(error); }
+});
+
+router.post("/users/:userId/family-shares", async (req, res, next) => {
+  try {
+    const parsed = z.object({ memberUserId: z.string().uuid() }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, error: { code: "INVALID_FAMILY_MEMBER", message: "Choose a valid MAX account." } });
+    const ownerUserId = req.params.userId;
+    const memberUserId = parsed.data.memberUserId;
+    if (ownerUserId === memberUserId) return res.status(400).json({ success: false, error: { code: "CANNOT_SHARE_WITH_SELF", message: "You cannot share your plan with yourself." } });
+    const subscription = await prisma.subscription.findFirst({
+      where: { userId: ownerUserId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
+      orderBy: { createdAt: "desc" },
+      select: { tier: true, currentPeriodEnd: true }
+    });
+    if (!subscription || subscription.tier === "FREE" || (subscription.currentPeriodEnd && subscription.currentPeriodEnd <= new Date())) {
+      return res.status(403).json({ success: false, error: { code: "FAMILY_SHARING_NOT_ELIGIBLE", message: "An active paid MAX subscription is required." } });
+    }
+    const member = await prisma.user.findUnique({ where: { id: memberUserId }, select: { id: true, status: true } });
+    if (!member || member.status !== "ACTIVE") return res.status(404).json({ success: false, error: { code: "FAMILY_MEMBER_NOT_FOUND", message: "That active MAX account could not be found." } });
+    const existing = await prisma.maxHomeFamilyShare.findUnique({ where: { memberUserId } });
+    if (existing?.status === "ACTIVE" && existing.ownerUserId !== ownerUserId) return res.status(409).json({ success: false, error: { code: "FAMILY_MEMBER_ALREADY_SHARED", message: "This account already receives sharing from another family head." } });
+    const count = await prisma.maxHomeFamilyShare.count({ where: { ownerUserId, status: "ACTIVE" } });
+    if ((!existing || existing.status !== "ACTIVE") && count >= 4) return res.status(409).json({ success: false, error: { code: "FAMILY_SHARE_LIMIT_REACHED", message: "The extended-family sharing limit has been reached." } });
+    const share = existing
+      ? await prisma.maxHomeFamilyShare.update({ where: { id: existing.id }, data: { ownerUserId, status: "ACTIVE", grantedAt: new Date(), revokedAt: null } })
+      : await prisma.maxHomeFamilyShare.create({ data: { ownerUserId, memberUserId } });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { shared: true, share }, 201);
+  } catch (error) { next(error); }
+});
+
+router.delete("/users/:userId/family-shares/:memberUserId", async (req, res, next) => {
+  try {
+    const result = await prisma.maxHomeFamilyShare.updateMany({
+      where: { ownerUserId: req.params.userId, memberUserId: req.params.memberUserId, status: "ACTIVE" },
+      data: { status: "REVOKED", revokedAt: new Date() }
+    });
+    if (!result.count) return res.status(404).json({ success: false, error: { code: "FAMILY_SHARE_NOT_FOUND", message: "That family share is not active." } });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { revoked: true, memberUserId: req.params.memberUserId });
+  } catch (error) { next(error); }
+});
+
 router.get("/users/:userId/subscription-entitlements", async (req, res, next) => {
   try {
     const userId = req.params.userId;
