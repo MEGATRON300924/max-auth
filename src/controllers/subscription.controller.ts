@@ -114,6 +114,26 @@ export const subscriptionController = {
     } catch (error) { return next(error); }
   },
 
+  async cancel(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user!.sub;
+      const subscription = await prisma.subscription.findFirst({
+        where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+        orderBy: { createdAt: "desc" },
+        select: { provider: true },
+      });
+      if (!subscription) return res.status(404).json({ success: false, error: { code: "SUBSCRIPTION_NOT_FOUND", message: "There is no active paid subscription to cancel." } });
+      const result = subscription.provider === "PAYSTACK"
+        ? await paystackService.cancelSubscription(userId)
+        : subscription.provider === "AGENTAOS"
+          ? await agentOsService.cancelSubscription(userId)
+          : null;
+      if (!result) return res.status(409).json({ success: false, error: { code: "UNSUPPORTED_BILLING_PROVIDER", message: "This subscription cannot be cancelled through MAX Auth." } });
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, result);
+    } catch (error) { return next(error); }
+  },
+
   async me(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.sub;
@@ -123,7 +143,7 @@ export const subscriptionController = {
           where: { userId, environment: "LIVE" },
           orderBy: { createdAt: "desc" },
           select: {
-            tier: true, billingInterval: true, status: true, provider: true,
+            id: true, tier: true, billingInterval: true, status: true, provider: true,
             currentPeriodStart: true, currentPeriodEnd: true, cancelAtPeriodEnd: true
           }
         })
@@ -148,6 +168,7 @@ export const subscriptionController = {
         tier,
         plan,
         subscription: subscription ? {
+          id: subscription.id,
           billingInterval: subscription.billingInterval,
           status: subscription.status,
           provider: subscription.provider,

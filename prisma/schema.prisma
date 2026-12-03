@@ -859,6 +859,7 @@ model Subscription {
   status                   String   @default("PENDING")
   provider                 String   @default("PAYSTACK")
   providerCustomerCode     String?
+  providerEmailToken       String?
   providerSubscriptionCode String?  @unique
   currentPeriodStart       DateTime?
   currentPeriodEnd         DateTime?
