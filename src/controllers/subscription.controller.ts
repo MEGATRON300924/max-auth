@@ -3,6 +3,7 @@ import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
 import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import { paystackService, identifyPaystackWebhookEnvironment } from "../services/paystack.service";
+import { agentOsService, verifyAgentOsWebhook } from "../services/agentos.service";
 import { logger } from "../utils/logger";
 
 export const subscriptionController = {
@@ -15,12 +16,20 @@ export const subscriptionController = {
   async checkout(req: Request, res: Response, next: NextFunction) {
     try {
       const { planCode, currency = "NGN", provider = "PAYSTACK" } = req.body ?? {};
-      if (provider !== "PAYSTACK" || currency !== "NGN" || typeof planCode !== "string") {
-        return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Choose a supported MAX plan and pay in NGN with Paystack." } });
+      if (typeof planCode !== "string") {
+        return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Choose a supported MAX plan." } });
       }
-      const checkout = await paystackService.initializeCheckout(req.user!.sub, planCode);
-      res.setHeader("Cache-Control", "no-store");
-      return ok(res, checkout, 201);
+      if (provider === "AGENTAOS" && currency === "USD") {
+        const checkout = await agentOsService.initializeCheckout(req.user!.sub, planCode);
+        res.setHeader("Cache-Control", "no-store");
+        return ok(res, checkout, 201);
+      }
+      if (provider === "PAYSTACK" && currency === "NGN") {
+        const checkout = await paystackService.initializeCheckout(req.user!.sub, planCode);
+        res.setHeader("Cache-Control", "no-store");
+        return ok(res, checkout, 201);
+      }
+      return res.status(400).json({ success: false, error: { code: "INVALID_CHECKOUT_REQUEST", message: "Use AgentOS for USD payments or Paystack for NGN payments." } });
     } catch (error) { return next(error); }
   },
 
@@ -84,6 +93,16 @@ export const subscriptionController = {
     } catch (error) { return next(error); }
   },
 
+  async agentOsWebhook(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!verifyAgentOsWebhook(req.rawBody, req.get("x-agentaos-signature") || undefined)) {
+        return res.status(401).json({ success: false, error: { code: "INVALID_AGENTAOS_SIGNATURE", message: "Webhook signature verification failed." } });
+      }
+      await agentOsService.handleWebhook(req.body);
+      return res.sendStatus(200);
+    } catch (error) { return next(error); }
+  },
+
   async me(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.sub;
@@ -107,11 +126,11 @@ export const subscriptionController = {
         (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
       const tier = user.username.toLowerCase() === "zionopaaje"
         ? "ONE"
-        : subscription?.provider === "PAYSTACK"
-          ? subscriptionIsEntitled
-            ? subscription.tier
-            : user.subscriptionTier === subscription.tier ? "FREE" : user.subscriptionTier
-          : subscriptionIsEntitled ? subscription!.tier : user.subscriptionTier;
+        : subscriptionIsEntitled
+          ? subscription!.tier
+          : subscription && user.subscriptionTier === subscription.tier
+            ? "FREE"
+            : user.subscriptionTier;
       const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
