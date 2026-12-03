@@ -310,7 +310,7 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
       const ownerSubscription = await prisma.subscription.findFirst({
         where: { userId: familyShare.ownerUserId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
         orderBy: { createdAt: "desc" },
-        select: { currentPeriodEnd: true }
+        select: { status: true, currentPeriodEnd: true }
       });
       sharedHomeEntitlement = !!ownerSubscription && ownerSubscription.status !== "PAST_DUE" && (!ownerSubscription.currentPeriodEnd || ownerSubscription.currentPeriodEnd > new Date());
       if (sharedHomeEntitlement) sharedBy = familyShare.owner.username;
