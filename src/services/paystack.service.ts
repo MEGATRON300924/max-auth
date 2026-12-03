@@ -270,6 +270,27 @@ export const paystackService = {
     return { activated: true, alreadyProcessed: false };
   },
 
+  async cancelSubscription(userId: string) {
+    const subscription = await prisma.subscription.findFirst({
+      where: { userId, provider: "PAYSTACK", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!subscription) throw AppError.notFound("No active Paystack subscription was found.", "SUBSCRIPTION_NOT_FOUND");
+    if (subscription.cancelAtPeriodEnd || subscription.status === "CANCEL_AT_PERIOD_END") return { cancelAtPeriodEnd: true, currentPeriodEnd: subscription.currentPeriodEnd };
+    if (!subscription.providerSubscriptionCode || !subscription.providerEmailToken) {
+      throw AppError.conflict("Paystack has not supplied the cancellation credentials for this subscription. Contact MAX support so billing can be cancelled safely.", "PAYSTACK_CANCELLATION_UNAVAILABLE");
+    }
+    await paystackRequest<Record<string, unknown>>("/subscription/disable", {
+      method: "POST",
+      body: JSON.stringify({ code: subscription.providerSubscriptionCode, token: subscription.providerEmailToken }),
+    }, "LIVE");
+    const updated = await prisma.subscription.update({
+      where: { id: subscription.id },
+      data: { cancelAtPeriodEnd: true, status: "CANCEL_AT_PERIOD_END" },
+    });
+    return { cancelAtPeriodEnd: true, currentPeriodEnd: updated.currentPeriodEnd };
+  },
+
   async handleWebhook(event: PaystackWebhookEvent, environment: BillingEnvironment = "LIVE") {
     const data = event.data ?? {};
     const codes = planCodes(environment);
@@ -293,7 +314,7 @@ export const paystackService = {
               providerSubscriptionCode: code,
               ...(data.next_payment_date ? { currentPeriodEnd: new Date(data.next_payment_date) } : {}),
             };
-            if (existing) await prisma.subscription.update({ where: { id: existing.id }, data: { providerCustomerCode: subscriptionData.providerCustomerCode } });
+            if (existing) await prisma.subscription.update({ where: { id: existing.id }, data: { providerCustomerCode: subscriptionData.providerCustomerCode, providerEmailToken: typeof data.email_token === "string" ? data.email_token : undefined } });
             else await prisma.subscription.create({ data: { userId: user.id, ...subscriptionData } });
           }
         }
