@@ -312,7 +312,7 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
         orderBy: { createdAt: "desc" },
         select: { currentPeriodEnd: true }
       });
-      sharedHomeEntitlement = !!ownerSubscription && (!ownerSubscription.currentPeriodEnd || ownerSubscription.currentPeriodEnd > new Date());
+      sharedHomeEntitlement = !!ownerSubscription && ownerSubscription.status !== "PAST_DUE" && (!ownerSubscription.currentPeriodEnd || ownerSubscription.currentPeriodEnd > new Date());
       if (sharedHomeEntitlement) sharedBy = familyShare.owner.username;
       else await prisma.maxHomeFamilyShare.updateMany({ where: { id: familyShare.id, status: "ACTIVE" }, data: { status: "SUSPENDED" } });
     }
