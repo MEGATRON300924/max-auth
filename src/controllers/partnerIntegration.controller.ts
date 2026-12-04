@@ -23,7 +23,7 @@ function digest(value: string) {
 export const partnerIntegrationController = {
   async apply(req: Request, res: Response, next: NextFunction) {
     try {
-      const { businessId, integrationName, websiteUrl, callbackUrl, description, requestedScopes } = req.body;
+      const { businessId, integrationName, websiteUrl, callbackUrl, connectorBaseUrl, description, requestedScopes } = req.body;
       const membership = await prisma.businessMembership.findFirst({
         where: {
           businessId,
@@ -46,10 +46,10 @@ export const partnerIntegrationController = {
       const application = existing
         ? await prisma.partnerIntegrationApplication.update({
             where: { id: existing.id },
-            data: { integrationName, websiteUrl, callbackUrl: callbackUrl || null, description, requestedScopes: scopes, approvedScopes: [], status: "PENDING", reviewNote: null, reviewedById: null, reviewedAt: null, requestedById: req.user!.sub }
+            data: { integrationName, websiteUrl, callbackUrl: callbackUrl || null, connectorBaseUrl, description, requestedScopes: scopes, approvedScopes: [], status: "PENDING", reviewNote: null, reviewedById: null, reviewedAt: null, requestedById: req.user!.sub }
           })
         : await prisma.partnerIntegrationApplication.create({
-            data: { businessId, requestedById: req.user!.sub, integrationName, websiteUrl, callbackUrl: callbackUrl || null, description, requestedScopes: scopes }
+            data: { businessId, requestedById: req.user!.sub, integrationName, websiteUrl, callbackUrl: callbackUrl || null, connectorBaseUrl, description, requestedScopes: scopes }
           });
       return ok(res, { application }, 201);
     } catch (error) { next(error); }
