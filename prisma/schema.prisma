@@ -462,6 +462,7 @@ model OAuthClient {
   refreshTokens   OAuthRefreshToken[]
   consents        OAuthConsent[]
   businessConnections BusinessAppConnection[]
+  partnerIntegrationApplication PartnerIntegrationApplication?
   @@map("oauth_clients")
 }
 
@@ -933,6 +934,8 @@ model PartnerIntegrationApplication {
   id             String                   @id @default(uuid()) @db.Uuid
   businessId     String                   @unique @map("business_id") @db.Uuid
   business       Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  oauthClientId  String?                  @unique @map("oauth_client_id") @db.Uuid
+  oauthClient    OAuthClient?             @relation(fields: [oauthClientId], references: [id], onDelete: SetNull)
   requestedById  String                   @map("requested_by_id") @db.Uuid
   requestedBy    User                     @relation("PartnerApplicationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
   reviewedById   String?                  @map("reviewed_by_id") @db.Uuid
