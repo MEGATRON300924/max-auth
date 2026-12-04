@@ -1,0 +1,124 @@
+import { randomBytes, createHash } from "crypto";
+import { Request, Response, NextFunction } from "express";
+import { prisma } from "../database/prisma";
+import { AppError } from "../utils/AppError";
+import { ok } from "../utils/response";
+
+const ALLOWED_SCOPES = new Set([
+  "hosting.servers.read",
+  "hosting.console.read",
+  "hosting.files.read",
+  "hosting.plugins.install",
+  "hosting.config.write",
+  "hosting.server.control",
+  "hosting.knowledge.write"
+]);
+
+function digest(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function requirePlatformOwner(req: Request) {
+  if (!req.user) throw AppError.unauthorized();
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.sub },
+    select: { username: true, isAdmin: true, status: true }
+  });
+  if (!user || user.username !== "zionopaaje" || !user.isAdmin || user.status !== "ACTIVE") {
+    throw AppError.forbidden("Only the MAX platform owner can review partner integrations");
+  }
+}
+
+export const partnerIntegrationController = {
+  async apply(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { businessId, integrationName, websiteUrl, callbackUrl, description, requestedScopes } = req.body;
+      const membership = await prisma.businessMembership.findFirst({
+        where: {
+          businessId,
+          userId: req.user!.sub,
+          status: "ACTIVE",
+          role: { in: ["OWNER", "ADMINISTRATOR"] }
+        },
+        include: { business: { select: { id: true, status: true, verificationStatus: true } } }
+      });
+      if (!membership || membership.business.status !== "ACTIVE" || membership.business.verificationStatus !== "VERIFIED") {
+        throw AppError.forbidden("An active, verified MAX Business and owner or administrator membership are required");
+      }
+      const scopes = [...new Set(requestedScopes as string[])];
+      const invalid = scopes.filter((scope) => !ALLOWED_SCOPES.has(scope));
+      if (invalid.length) throw AppError.badRequest("One or more requested scopes are not supported", "INVALID_PARTNER_SCOPES", invalid);
+      const existing = await prisma.partnerIntegrationApplication.findUnique({ where: { businessId } });
+      if (existing && ["PENDING", "APPROVED", "SUSPENDED"].includes(existing.status)) {
+        throw AppError.conflict("This business already has an active partner integration application");
+      }
+      const application = existing
+        ? await prisma.partnerIntegrationApplication.update({
+            where: { id: existing.id },
+            data: { integrationName, websiteUrl, callbackUrl: callbackUrl || null, description, requestedScopes: scopes, approvedScopes: [], status: "PENDING", reviewNote: null, reviewedById: null, reviewedAt: null, requestedById: req.user!.sub }
+          })
+        : await prisma.partnerIntegrationApplication.create({
+            data: { businessId, requestedById: req.user!.sub, integrationName, websiteUrl, callbackUrl: callbackUrl || null, description, requestedScopes: scopes }
+          });
+      return ok(res, { application }, 201);
+    } catch (error) { next(error); }
+  },
+
+  async listMine(req: Request, res: Response, next: NextFunction) {
+    try {
+      const applications = await prisma.partnerIntegrationApplication.findMany({
+        where: { business: { memberships: { some: { userId: req.user!.sub, status: "ACTIVE" } } } },
+        include: { business: { select: { businessId: true, displayName: true, verificationStatus: true } }, credentials: { select: { id: true, label: true, clientId: true, createdAt: true, lastUsedAt: true, expiresAt: true, revokedAt: true } } },
+        orderBy: { createdAt: "desc" }
+      });
+      return ok(res, { applications });
+    } catch (error) { next(error); }
+  },
+
+  async listForOwner(req: Request, res: Response, next: NextFunction) {
+    try {
+      await requirePlatformOwner(req);
+      const applications = await prisma.partnerIntegrationApplication.findMany({
+        include: { business: { select: { businessId: true, displayName: true, legalName: true, email: true, websiteUrl: true, verificationStatus: true } }, requestedBy: { select: { id: true, username: true, email: true } } },
+        orderBy: [{ status: "asc" }, { createdAt: "asc" }]
+      });
+      return ok(res, { applications });
+    } catch (error) { next(error); }
+  },
+
+  async review(req: Request, res: Response, next: NextFunction) {
+    try {
+      await requirePlatformOwner(req);
+      const { decision, approvedScopes, reviewNote } = req.body;
+      const current = await prisma.partnerIntegrationApplication.findUnique({ where: { id: req.params.applicationId } });
+      if (!current) throw AppError.notFound("Partner integration application not found");
+      if (current.status !== "PENDING") throw AppError.conflict("Only pending partner applications can be reviewed");
+      const scopes = [...new Set(approvedScopes as string[])];
+      if (decision === "APPROVE") {
+        const invalid = scopes.filter((scope) => !current.requestedScopes.includes(scope) || !ALLOWED_SCOPES.has(scope));
+        if (invalid.length || scopes.length === 0) throw AppError.badRequest("Approved scopes must be a non-empty subset of the requested scopes", "INVALID_APPROVED_SCOPES", invalid);
+        const secret = randomBytes(48).toString("base64url");
+        const clientId = "maxp_" + randomBytes(18).toString("hex");
+        const result = await prisma.$transaction(async (tx) => {
+          const application = await tx.partnerIntegrationApplication.update({
+            where: { id: current.id },
+            data: { status: "APPROVED", approvedScopes: scopes, reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: new Date() }
+          });
+          const credential = await tx.partnerIntegrationCredential.create({
+            data: { applicationId: current.id, label: "Primary production credential", clientId, secretHash: digest(secret) }
+          });
+          await tx.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_APPROVED", applicationId: current.id, businessId: current.businessId, approvedScopes: scopes } } });
+          return { application, credential };
+        });
+        return ok(res, { application: result.application, credential: { id: result.credential.id, clientId, clientSecret: secret, shownOnce: true } });
+      }
+      const application = await prisma.partnerIntegrationApplication.update({
+        where: { id: current.id },
+        data: { status: decision === "REJECT" ? "REJECTED" : "SUSPENDED", approvedScopes: [], reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: new Date() }
+      });
+      await prisma.partnerIntegrationCredential.updateMany({ where: { applicationId: current.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_" + decision, applicationId: current.id, businessId: current.businessId } } });
+      return ok(res, { application });
+    } catch (error) { next(error); }
+  }
+};
