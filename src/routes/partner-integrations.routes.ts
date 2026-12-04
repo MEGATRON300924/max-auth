@@ -22,9 +22,13 @@ const reviewSchema = z.object({ params: z.object({ applicationId: z.string().uui
 }) });
 
 router.get("/partner/identity", authenticatePartner, partnerIntegrationController.partnerIdentity);
+router.post("/partner/account-links", authenticatePartner, validate(z.object({ body: z.object({ partnerCustomerId: z.string().trim().min(1).max(180), externalAccountId: z.string().trim().min(1).max(180).optional() }) })), partnerIntegrationController.createAccountLink);
+router.delete("/partner/account-links/:partnerCustomerId", authenticatePartner, validate(z.object({ params: z.object({ partnerCustomerId: z.string().min(1).max(180) }) })), partnerIntegrationController.revokePartnerAccountLink);
 router.use(authenticate);
 router.post("/applications", validate(applySchema), partnerIntegrationController.apply);
 router.get("/applications", partnerIntegrationController.listMine);
+router.get("/account-links", partnerIntegrationController.listAccountLinks);
+router.delete("/account-links/:linkId", validate(z.object({ params: z.object({ linkId: z.string().uuid() }) })), partnerIntegrationController.revokeUserAccountLink);
 router.post("/applications/:applicationId/credentials/rotate", validate(z.object({ params: z.object({ applicationId: z.string().uuid() }) })), partnerIntegrationController.rotateCredentials);
 router.get("/admin/applications", requirePlatformOwner, partnerIntegrationController.listForOwner);
 router.patch("/admin/applications/:applicationId/review", requirePlatformOwner, validate(reviewSchema), partnerIntegrationController.review);
