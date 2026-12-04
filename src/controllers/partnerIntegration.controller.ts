@@ -64,6 +64,44 @@ export const partnerIntegrationController = {
     } catch (error) { next(error); }
   },
 
+  async rotateCredentials(req: Request, res: Response, next: NextFunction) {
+    try {
+      const application = await prisma.partnerIntegrationApplication.findUnique({
+        where: { id: req.params.applicationId },
+        select: { id: true, businessId: true, status: true }
+      });
+      if (!application) throw AppError.notFound("Partner integration application not found");
+      const membership = await prisma.businessMembership.findFirst({
+        where: { businessId: application.businessId, userId: req.user!.sub, status: "ACTIVE", role: { in: ["OWNER", "ADMINISTRATOR"] } }
+      });
+      if (!membership) throw AppError.forbidden("Only the partner business owner or administrator can rotate credentials");
+      if (application.status !== "APPROVED") throw AppError.conflict("Credentials can only be rotated for an approved partner integration");
+
+      const clientId = "maxp_" + randomBytes(18).toString("hex");
+      const clientSecret = randomBytes(48).toString("base64url");
+      const now = new Date();
+      const credential = await prisma.$transaction(async (tx) => {
+        await tx.partnerIntegrationCredential.updateMany({
+          where: { applicationId: application.id, revokedAt: null },
+          data: { revokedAt: now }
+        });
+        const created = await tx.partnerIntegrationCredential.create({
+          data: { applicationId: application.id, label: "Rotated production credential", clientId, secretHash: digest(clientSecret) }
+        });
+        await tx.auditLog.create({
+          data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_CREDENTIAL_ROTATED", applicationId: application.id, businessId: application.businessId, credentialId: created.id } }
+        });
+        return created;
+      });
+      return ok(res, { credential: { id: credential.id, clientId, clientSecret, shownOnce: true } });
+    } catch (error) { next(error); }
+  },
+
+  partnerIdentity(req: Request, res: Response) {
+    if (!req.partner) throw AppError.unauthorized("Partner authentication context is missing");
+    return ok(res, { partner: req.partner });
+  },
+
   async listForOwner(req: Request, res: Response, next: NextFunction) {
     try {
       const applications = await prisma.partnerIntegrationApplication.findMany({
