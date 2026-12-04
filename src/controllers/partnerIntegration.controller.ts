@@ -289,7 +289,7 @@ export const partnerIntegrationController = {
               name: current.integrationName,
               ownerId: current.requestedById,
               redirectUris: [current.callbackUrl!],
-              scopes: ["openid", "profile", "email"],
+              scopes: ["openid", "profile", "email", ...scopes],
               isConfidential: true
             }
           });
