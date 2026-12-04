@@ -1,5 +1,6 @@
 import { Router } from "express";
 import crypto from "crypto";
+import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
@@ -101,6 +102,134 @@ const internalEmailSchema = z.object({
   subject: z.string().trim().min(1).max(200),
   text: z.string().min(1).max(10000),
   html: z.string().max(30000).optional()
+});
+
+const partnerConnectorTokenSchema = z.object({
+  applicationId: z.string().uuid(),
+  linkId: z.string().uuid(),
+  resourceId: z.string().trim().min(1).max(180).optional(),
+  operation: z.enum(["servers.list", "servers.get", "console.read", "files.list", "files.read", "plugins.install", "config.write", "server.start", "server.stop", "server.restart"]),
+  conversationId: z.string().trim().min(1).max(180),
+  planId: z.string().trim().max(180).optional(),
+  usageBudget: z.number().int().min(0).max(1000000).optional(),
+  confirmed: z.boolean().default(false)
+}).strict();
+
+const connectorScopeByOperation: Record<z.infer<typeof partnerConnectorTokenSchema>["operation"], string> = {
+  "servers.list": "hosting.servers.read",
+  "servers.get": "hosting.servers.read",
+  "console.read": "hosting.console.read",
+  "files.list": "hosting.files.read",
+  "files.read": "hosting.files.read",
+  "plugins.install": "hosting.plugins.install",
+  "config.write": "hosting.config.write",
+  "server.start": "hosting.server.control",
+  "server.stop": "hosting.server.control",
+  "server.restart": "hosting.server.control"
+};
+const connectorWriteOperations = new Set(["plugins.install", "config.write", "server.start", "server.stop", "server.restart"]);
+
+router.get("/users/:userId/partner-links", async (req, res, next) => {
+  try {
+    const links = await prisma.partnerAccountLink.findMany({
+      where: {
+        userId: req.params.userId,
+        revokedAt: null,
+        application: { status: "APPROVED", business: { status: "ACTIVE" } }
+      },
+      include: {
+        application: {
+          select: {
+            id: true,
+            integrationName: true,
+            websiteUrl: true,
+            connectorBaseUrl: true,
+            approvedScopes: true,
+            business: { select: { businessId: true, displayName: true } }
+          }
+        }
+      },
+      orderBy: { consentedAt: "desc" }
+    });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { links: links.map((link) => ({
+      id: link.id,
+      partnerCustomerId: link.partnerCustomerId,
+      externalAccountId: link.externalAccountId,
+      consentedScopes: link.consentedScopes,
+      consentedAt: link.consentedAt,
+      partner: {
+        applicationId: link.application.id,
+        name: link.application.integrationName,
+        websiteUrl: link.application.websiteUrl,
+        connectorBaseUrl: link.application.connectorBaseUrl,
+        businessId: link.application.business.businessId,
+        businessName: link.application.business.displayName,
+        approvedScopes: link.application.approvedScopes
+      }
+    })) });
+  } catch (error) { next(error); }
+});
+
+router.post("/users/:userId/partner-connector-token", async (req, res, next) => {
+  try {
+    const parsed = partnerConnectorTokenSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, error: { code: "INVALID_PARTNER_OPERATION", message: "A valid partner operation context is required." } });
+    const data = parsed.data;
+    const requiredScope = connectorScopeByOperation[data.operation];
+    if (connectorWriteOperations.has(data.operation) && !data.confirmed) {
+      return res.status(409).json({ success: false, error: { code: "PARTNER_CONFIRMATION_REQUIRED", message: "A confirmed user action is required for this partner operation." } });
+    }
+    if (data.operation !== "servers.list" && !data.resourceId) {
+      return res.status(400).json({ success: false, error: { code: "PARTNER_RESOURCE_REQUIRED", message: "A verified server resource ID is required for this operation." } });
+    }
+    const [application, link] = await Promise.all([
+      prisma.partnerIntegrationApplication.findUnique({
+        where: { id: data.applicationId },
+        include: { business: { select: { businessId: true, status: true } } }
+      }),
+      prisma.partnerAccountLink.findFirst({
+        where: { id: data.linkId, applicationId: data.applicationId, userId: req.params.userId, revokedAt: null }
+      })
+    ]);
+    if (!application || application.status !== "APPROVED" || application.business.status !== "ACTIVE" || !application.connectorBaseUrl?.startsWith("https://")) {
+      return res.status(403).json({ success: false, error: { code: "PARTNER_INTEGRATION_INACTIVE", message: "This partner integration is not active or has no approved connector URL." } });
+    }
+    if (!link) return res.status(403).json({ success: false, error: { code: "PARTNER_ACCOUNT_LINK_INACTIVE", message: "The linked customer account is not active for this MAX user." } });
+    if (!application.approvedScopes.includes(requiredScope)) {
+      return res.status(403).json({ success: false, error: { code: "PARTNER_SCOPE_NOT_APPROVED", message: "This partner operation requires a scope that has not been approved." } });
+    }
+    if (!link.consentedScopes.includes(requiredScope)) {
+      return res.status(403).json({ success: false, error: { code: "PARTNER_SCOPE_NOT_CONSENTED", message: "The MAX user has not consented to this hosting permission." } });
+    }
+    if (!env.OIDC_PRIVATE_KEY || !env.OIDC_ISSUER) {
+      return res.status(503).json({ success: false, error: { code: "PARTNER_SIGNING_NOT_CONFIGURED", message: "MAX partner connector signing is not configured." } });
+    }
+    const token = jwt.sign({
+      sub: req.params.userId,
+      partner_application_id: application.id,
+      business_id: application.business.businessId,
+      business_record_id: application.businessId,
+      linked_account_id: link.id,
+      partner_customer_id: link.partnerCustomerId,
+      external_account_id: link.externalAccountId,
+      resource_id: data.resourceId,
+      scope: requiredScope,
+      operation: data.operation,
+      conversation_id: data.conversationId,
+      plan_id: data.planId,
+      usage_budget: data.usageBudget,
+      jti: crypto.randomUUID()
+    }, env.OIDC_PRIVATE_KEY.replace(/\\n/g, "\n"), {
+      algorithm: "RS256",
+      issuer: env.OIDC_ISSUER,
+      audience: application.business.businessId,
+      keyid: env.OIDC_KEY_ID,
+      expiresIn: 60
+    });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { connectorBaseUrl: application.connectorBaseUrl, token, expiresIn: 60, audience: application.business.businessId, operation: data.operation, scope: requiredScope });
+  } catch (error) { next(error); }
 });
 
 router.get("/users/:userId/spotlight-entity-access", spotlightReviewAccessController.servicePermission);

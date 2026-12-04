@@ -6,6 +6,7 @@ declare global {
       user?: AccessTokenPayload;
       requestId?: string;
       rawBody?: Buffer;
+      partner?: { applicationId: string; businessId: string; businessKey: string; integrationName: string; scopes: string[] };
     }
   }
 }

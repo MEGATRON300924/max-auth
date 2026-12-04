@@ -41,6 +41,13 @@ const OAUTH_SCOPE_LABELS: Record<string, string> = {
   "business:members:read": "Read the selected business team and member roles",
   "business:members:manage": "Manage team invitations and memberships where your business role permits",
   "business:apps:manage": "Manage connected MAX products for the selected business",
+  "hosting.servers.read": "View servers linked through this hosting provider",
+  "hosting.console.read": "Read console output and logs from your linked servers",
+  "hosting.files.read": "Read permitted configuration files from your linked servers",
+  "hosting.plugins.install": "Install approved plugins on your linked servers after confirmation",
+  "hosting.config.write": "Change server configuration after confirmation",
+  "hosting.server.control": "Start, stop or restart your linked servers after confirmation",
+  "hosting.knowledge.write": "Share this provider's documentation with MAX for its private integration knowledge base",
   offline_access: "Keep access available when you are not actively using the app",
 };
 

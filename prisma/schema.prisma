@@ -198,6 +198,9 @@ model User {
   oauthConsents       OAuthConsent[]
   ownedOAuthClients   OAuthClient[]
   ownedBusinesses     Business[] @relation("BusinessOwner")
+  partnerApplicationsRequested PartnerIntegrationApplication[] @relation("PartnerApplicationRequester")
+  partnerApplicationsReviewed PartnerIntegrationApplication[] @relation("PartnerApplicationReviewer")
+  partnerAccountLinks PartnerAccountLink[]
   businessMemberships BusinessMembership[]
   spotlightEntityReviewGrant SpotlightEntityReviewer?
   spotlightEntityReviewGrantsGiven SpotlightEntityReviewer[] @relation("SpotlightEntityReviewerGrantor")
@@ -460,6 +463,7 @@ model OAuthClient {
   refreshTokens   OAuthRefreshToken[]
   consents        OAuthConsent[]
   businessConnections BusinessAppConnection[]
+  partnerIntegrationApplication PartnerIntegrationApplication?
   @@map("oauth_clients")
 }
 
@@ -575,6 +579,7 @@ model Business {
   invitations                 BusinessInvitation[]
   auditLogs                   BusinessAuditLog[]
   appConnections              BusinessAppConnection[]
+  partnerIntegrationApplication PartnerIntegrationApplication?
   oauthAuthorizationCodes     OAuthAuthorizationCode[]
   oauthAccessTokens           OAuthAccessToken[]
   oauthRefreshTokens          OAuthRefreshToken[]
@@ -916,4 +921,76 @@ model MaxHomeFamilyShare {
   member      User     @relation("MaxHomeFamilyShareMember", fields: [memberUserId], references: [id], onDelete: Cascade)
   @@index([ownerUserId, status])
   @@map("max_home_family_shares")
+}
+
+
+enum PartnerIntegrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model PartnerIntegrationApplication {
+  id             String                   @id @default(uuid()) @db.Uuid
+  businessId     String                   @unique @map("business_id") @db.Uuid
+  business       Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  oauthClientId  String?                  @unique @map("oauth_client_id") @db.Uuid
+  oauthClient    OAuthClient?             @relation(fields: [oauthClientId], references: [id], onDelete: SetNull)
+  requestedById  String                   @map("requested_by_id") @db.Uuid
+  requestedBy    User                     @relation("PartnerApplicationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedById   String?                  @map("reviewed_by_id") @db.Uuid
+  reviewedBy     User?                    @relation("PartnerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  integrationName String                  @map("integration_name") @db.VarChar(120)
+  websiteUrl     String                   @map("website_url") @db.VarChar(2048)
+  connectorBaseUrl String?                 @map("connector_base_url") @db.VarChar(2048)
+  callbackUrl    String?                  @map("callback_url") @db.VarChar(2048)
+  description    String                   @db.VarChar(2000)
+  requestedScopes String[]                @default([]) @map("requested_scopes")
+  approvedScopes String[]                 @default([]) @map("approved_scopes")
+  status         PartnerIntegrationStatus @default(PENDING)
+  reviewNote     String?                  @map("review_note") @db.VarChar(1000)
+  reviewedAt     DateTime?                @map("reviewed_at")
+  createdAt      DateTime                 @default(now()) @map("created_at")
+  updatedAt      DateTime                 @updatedAt @map("updated_at")
+  credentials    PartnerIntegrationCredential[]
+  accountLinks   PartnerAccountLink[]
+  @@index([status, createdAt])
+  @@index([requestedById, createdAt])
+  @@map("partner_integration_applications")
+}
+
+model PartnerIntegrationCredential {
+  id             String   @id @default(uuid()) @db.Uuid
+  applicationId  String   @map("application_id") @db.Uuid
+  application    PartnerIntegrationApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  label          String   @db.VarChar(80)
+  clientId       String   @unique @map("client_id") @db.VarChar(100)
+  secretHash     String   @map("secret_hash")
+  lastUsedAt     DateTime? @map("last_used_at")
+  expiresAt      DateTime? @map("expires_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  @@index([applicationId, revokedAt])
+  @@map("partner_integration_credentials")
+}
+
+
+model PartnerAccountLink {
+  id                String   @id @default(uuid()) @db.Uuid
+  applicationId     String   @map("application_id") @db.Uuid
+  application       PartnerIntegrationApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId            String   @map("user_id") @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partnerCustomerId String   @map("partner_customer_id") @db.VarChar(180)
+  externalAccountId String?  @map("external_account_id") @db.VarChar(180)
+  consentedScopes   String[] @default([]) @map("consented_scopes")
+  consentedAt       DateTime @default(now()) @map("consented_at")
+  revokedAt         DateTime? @map("revoked_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  @@unique([applicationId, partnerCustomerId])
+  @@index([applicationId, userId, revokedAt])
+  @@index([userId, revokedAt])
+  @@map("partner_account_links")
 }
