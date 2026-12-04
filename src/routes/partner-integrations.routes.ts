@@ -12,6 +12,7 @@ const applySchema = z.object({ body: z.object({
   integrationName: z.string().trim().min(2).max(120),
   websiteUrl: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "HTTPS is required"),
   callbackUrl: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "HTTPS is required"),
+  connectorBaseUrl: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "HTTPS is required"),
   description: z.string().trim().min(20).max(2000),
   requestedScopes: z.array(z.string().min(1).max(80)).min(1).max(7)
 }) });
