@@ -215,10 +215,11 @@ router.post("/users/:userId/partner-connector-token", async (req, res, next) => 
       plan_id: data.planId,
       usage_budget: data.usageBudget,
       jti: crypto.randomUUID()
-    }, env.OIDC_PRIVATE_KEY, {
+    }, env.OIDC_PRIVATE_KEY.replace(/\\n/g, "\n"), {
       algorithm: "RS256",
       issuer: env.OIDC_ISSUER,
       audience: application.business.businessId,
+      keyid: env.OIDC_KEY_ID,
       expiresIn: 60
     });
     res.setHeader("Cache-Control", "no-store");
