@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { authenticate } from "../middleware/authenticate";
 import { validate } from "../middleware/validate";
+import { requireAdminPermission } from "../middleware/requireAdminPermission";
 import { partnerIntegrationController } from "../controllers/partnerIntegration.controller";
 
 const router = Router();
@@ -22,7 +23,7 @@ const reviewSchema = z.object({ body: z.object({
 router.use(authenticate);
 router.post("/applications", validate(applySchema), partnerIntegrationController.apply);
 router.get("/applications", partnerIntegrationController.listMine);
-router.get("/admin/applications", partnerIntegrationController.listForOwner);
-router.patch("/admin/applications/:applicationId/review", validate(reviewSchema), partnerIntegrationController.review);
+router.get("/admin/applications", requireAdminPermission("partner_management"), partnerIntegrationController.listForOwner);
+router.patch("/admin/applications/:applicationId/review", requireAdminPermission("partner_management"), validate(reviewSchema), partnerIntegrationController.review);
 
 export default router;
