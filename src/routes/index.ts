@@ -20,6 +20,7 @@ import notificationRoutes from "./notification.routes";
 import religionPreferenceRoutes from "./religionPreference.routes";
 import subscriptionRoutes from "./subscription.routes";
 import familySharesRoutes from "./family-shares.routes";
+import partnerIntegrationRoutes from "./partner-integrations.routes";
 
 const router = Router();
 
@@ -44,5 +45,6 @@ router.use("/notifications", notificationRoutes);
 router.use("/religion-preferences", religionPreferenceRoutes);
 router.use("/subscriptions", subscriptionRoutes);
 router.use("/family-shares", familySharesRoutes);
+router.use("/partner-integrations", partnerIntegrationRoutes);
 
 export default router;
