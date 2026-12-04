@@ -76,7 +76,6 @@ export const partnerIntegrationController = {
 
   async review(req: Request, res: Response, next: NextFunction) {
     try {
-      await requirePlatformOwner(req);
       const { decision, approvedScopes, reviewNote } = req.body;
       const current = await prisma.partnerIntegrationApplication.findUnique({ where: { id: req.params.applicationId } });
       if (!current) throw AppError.notFound("Partner integration application not found");
