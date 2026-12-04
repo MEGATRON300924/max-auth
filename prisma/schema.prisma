@@ -200,6 +200,7 @@ model User {
   ownedBusinesses     Business[] @relation("BusinessOwner")
   partnerApplicationsRequested PartnerIntegrationApplication[] @relation("PartnerApplicationRequester")
   partnerApplicationsReviewed PartnerIntegrationApplication[] @relation("PartnerApplicationReviewer")
+  partnerAccountLinks PartnerAccountLink[]
   businessMemberships BusinessMembership[]
   spotlightEntityReviewGrant SpotlightEntityReviewer?
   spotlightEntityReviewGrantsGiven SpotlightEntityReviewer[] @relation("SpotlightEntityReviewerGrantor")
@@ -952,6 +953,7 @@ model PartnerIntegrationApplication {
   createdAt      DateTime                 @default(now()) @map("created_at")
   updatedAt      DateTime                 @updatedAt @map("updated_at")
   credentials    PartnerIntegrationCredential[]
+  accountLinks   PartnerAccountLink[]
   @@index([status, createdAt])
   @@index([requestedById, createdAt])
   @@map("partner_integration_applications")
@@ -970,4 +972,24 @@ model PartnerIntegrationCredential {
   createdAt      DateTime @default(now()) @map("created_at")
   @@index([applicationId, revokedAt])
   @@map("partner_integration_credentials")
+}
+
+
+model PartnerAccountLink {
+  id                String   @id @default(uuid()) @db.Uuid
+  applicationId     String   @map("application_id") @db.Uuid
+  application       PartnerIntegrationApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId            String   @map("user_id") @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partnerCustomerId String   @map("partner_customer_id") @db.VarChar(180)
+  externalAccountId String?  @map("external_account_id") @db.VarChar(180)
+  consentedScopes   String[] @default([]) @map("consented_scopes")
+  consentedAt       DateTime @default(now()) @map("consented_at")
+  revokedAt         DateTime? @map("revoked_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  @@unique([applicationId, partnerCustomerId])
+  @@index([applicationId, userId, revokedAt])
+  @@index([userId, revokedAt])
+  @@map("partner_account_links")
 }
