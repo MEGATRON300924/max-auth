@@ -156,6 +156,7 @@ router.get("/users/:userId/partner-links", async (req, res, next) => {
       id: link.id,
       partnerCustomerId: link.partnerCustomerId,
       externalAccountId: link.externalAccountId,
+      consentedScopes: link.consentedScopes,
       consentedAt: link.consentedAt,
       partner: {
         applicationId: link.application.id,
