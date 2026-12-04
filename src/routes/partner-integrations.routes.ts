@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authenticate } from "../middleware/authenticate";
 import { validate } from "../middleware/validate";
 import { requirePlatformOwner } from "../middleware/requirePlatformOwner";
+import { authenticatePartner } from "../middleware/authenticatePartner";
 import { partnerIntegrationController } from "../controllers/partnerIntegration.controller";
 
 const router = Router();
@@ -20,9 +21,11 @@ const reviewSchema = z.object({ params: z.object({ applicationId: z.string().uui
   reviewNote: z.string().trim().max(1000).optional()
 }) });
 
+router.get("/partner/identity", authenticatePartner, partnerIntegrationController.partnerIdentity);
 router.use(authenticate);
 router.post("/applications", validate(applySchema), partnerIntegrationController.apply);
 router.get("/applications", partnerIntegrationController.listMine);
+router.post("/applications/:applicationId/credentials/rotate", validate(z.object({ params: z.object({ applicationId: z.string().uuid() }) })), partnerIntegrationController.rotateCredentials);
 router.get("/admin/applications", requirePlatformOwner, partnerIntegrationController.listForOwner);
 router.patch("/admin/applications/:applicationId/review", requirePlatformOwner, validate(reviewSchema), partnerIntegrationController.review);
 
