@@ -24,6 +24,6 @@ router.use(authenticate);
 router.post("/applications", validate(applySchema), partnerIntegrationController.apply);
 router.get("/applications", partnerIntegrationController.listMine);
 router.get("/admin/applications", requirePlatformOwner, partnerIntegrationController.listForOwner);
-router.patch("/admin/applications/:applicationId/review", requireAdminPermission("partner_management"), validate(reviewSchema), partnerIntegrationController.review);
+router.patch("/admin/applications/:applicationId/review", requirePlatformOwner, validate(reviewSchema), partnerIntegrationController.review);
 
 export default router;
