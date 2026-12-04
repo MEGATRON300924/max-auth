@@ -1,0 +1,28 @@
+import { Router } from "express";
+import { z } from "zod";
+import { authenticate } from "../middleware/authenticate";
+import { validate } from "../middleware/validate";
+import { partnerIntegrationController } from "../controllers/partnerIntegration.controller";
+
+const router = Router();
+const applySchema = z.object({ body: z.object({
+  businessId: z.string().uuid(),
+  integrationName: z.string().trim().min(2).max(120),
+  websiteUrl: z.string().url().max(2048),
+  callbackUrl: z.string().url().max(2048).optional(),
+  description: z.string().trim().min(20).max(2000),
+  requestedScopes: z.array(z.string().min(1).max(80)).min(1).max(7)
+}) });
+const reviewSchema = z.object({ body: z.object({
+  decision: z.enum(["APPROVE", "REJECT", "SUSPEND"]),
+  approvedScopes: z.array(z.string().min(1).max(80)).max(7).default([]),
+  reviewNote: z.string().trim().max(1000).optional()
+}) });
+
+router.use(authenticate);
+router.post("/applications", validate(applySchema), partnerIntegrationController.apply);
+router.get("/applications", partnerIntegrationController.listMine);
+router.get("/admin/applications", partnerIntegrationController.listForOwner);
+router.patch("/admin/applications/:applicationId/review", validate(reviewSchema), partnerIntegrationController.review);
+
+export default router;
