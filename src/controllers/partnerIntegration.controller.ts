@@ -4,6 +4,7 @@ import { prisma } from "../database/prisma";
 import { AppError } from "../utils/AppError";
 import { ok } from "../utils/response";
 import { hashPassword } from "../security/password";
+import { oauthService } from "../services/oauth.service";
 
 const ALLOWED_SCOPES = new Set([
   "hosting.servers.read",
@@ -101,6 +102,105 @@ export const partnerIntegrationController = {
   partnerIdentity(req: Request, res: Response) {
     if (!req.partner) throw AppError.unauthorized("Partner authentication context is missing");
     return ok(res, { partner: req.partner });
+  },
+
+  async createAccountLink(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.partner) throw AppError.unauthorized("Partner authentication context is missing");
+      const token = req.header("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+      if (!token) throw AppError.unauthorized("A MAX customer access token is required", "MAX_CUSTOMER_TOKEN_REQUIRED");
+      const application = await prisma.partnerIntegrationApplication.findUnique({
+        where: { id: req.partner.applicationId },
+        include: { oauthClient: { select: { clientId: true, isActive: true } } }
+      });
+      if (!application || application.status !== "APPROVED" || !application.oauthClient?.isActive) {
+        throw AppError.forbidden("This partner integration is not active");
+      }
+      const identity = await oauthService.introspect(token);
+      if (!identity.active || identity.client_id !== application.oauthClient.clientId ||
+          !identity.scopes.includes("openid") || !identity.scopes.includes("profile")) {
+        throw AppError.forbidden("The MAX access token was not issued to this partner or lacks identity consent", "PARTNER_CUSTOMER_CONSENT_REQUIRED");
+      }
+      const { partnerCustomerId, externalAccountId } = req.body;
+      const existing = await prisma.partnerAccountLink.findUnique({
+        where: { applicationId_partnerCustomerId: { applicationId: application.id, partnerCustomerId } }
+      });
+      if (existing && !existing.revokedAt && existing.userId !== identity.user.id) {
+        throw AppError.conflict("This hosting customer is already linked to a different MAX account");
+      }
+      const now = new Date();
+      const link = await prisma.$transaction(async (tx) => {
+        const saved = await tx.partnerAccountLink.upsert({
+          where: { applicationId_partnerCustomerId: { applicationId: application.id, partnerCustomerId } },
+          create: {
+            applicationId: application.id,
+            userId: identity.user.id,
+            partnerCustomerId,
+            externalAccountId: externalAccountId || null,
+            consentedScopes: identity.scopes,
+            consentedAt: now
+          },
+          update: {
+            userId: identity.user.id,
+            externalAccountId: externalAccountId || null,
+            consentedScopes: identity.scopes,
+            consentedAt: now,
+            revokedAt: null
+          }
+        });
+        await tx.auditLog.create({
+          data: { userId: identity.user.id, action: "ADMIN_ACTION", metadata: { action: "PARTNER_ACCOUNT_LINKED", applicationId: application.id, partnerCustomerId, linkId: saved.id } }
+        });
+        return saved;
+      });
+      return ok(res, { link: { id: link.id, partnerCustomerId: link.partnerCustomerId, linked: true, consentedAt: link.consentedAt } }, 201);
+    } catch (error) { next(error); }
+  },
+
+  async revokePartnerAccountLink(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.partner) throw AppError.unauthorized("Partner authentication context is missing");
+      const link = await prisma.partnerAccountLink.findUnique({
+        where: { applicationId_partnerCustomerId: { applicationId: req.partner.applicationId, partnerCustomerId: req.params.partnerCustomerId } }
+      });
+      if (!link || link.revokedAt) throw AppError.notFound("Active partner account link not found");
+      await prisma.partnerAccountLink.update({ where: { id: link.id }, data: { revokedAt: new Date() } });
+      await prisma.auditLog.create({
+        data: { userId: link.userId, action: "ADMIN_ACTION", metadata: { action: "PARTNER_ACCOUNT_UNLINKED", applicationId: req.partner.applicationId, partnerCustomerId: link.partnerCustomerId, linkId: link.id } }
+      });
+      return ok(res, { unlinked: true });
+    } catch (error) { next(error); }
+  },
+
+  async listAccountLinks(req: Request, res: Response, next: NextFunction) {
+    try {
+      const links = await prisma.partnerAccountLink.findMany({
+        where: { userId: req.user!.sub, revokedAt: null },
+        include: { application: { select: { integrationName: true, websiteUrl: true, business: { select: { displayName: true, businessId: true } } } } },
+        orderBy: { consentedAt: "desc" }
+      });
+      return ok(res, { links: links.map((link) => ({
+        id: link.id,
+        partnerCustomerId: link.partnerCustomerId,
+        externalAccountId: link.externalAccountId,
+        consentedAt: link.consentedAt,
+        partner: { name: link.application.integrationName, websiteUrl: link.application.websiteUrl, businessName: link.application.business.displayName, businessId: link.application.business.businessId }
+      })) });
+    } catch (error) { next(error); }
+  },
+
+  async revokeUserAccountLink(req: Request, res: Response, next: NextFunction) {
+    try {
+      const link = await prisma.partnerAccountLink.findFirst({
+        where: { id: req.params.linkId, userId: req.user!.sub, revokedAt: null }
+      });
+      if (!link) throw AppError.notFound("Active partner account link not found");
+      await prisma.partnerAccountLink.update({ where: { id: link.id }, data: { revokedAt: new Date() } });
+      await prisma.auditLog.create({
+        data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_ACCOUNT_LINK_REVOKED_BY_USER", applicationId: link.applicationId, linkId: link.id } }
+      });
+      return ok(res, { revoked: true });
+    } catch (error) { next(error); }
   },
 
   async listForOwner(req: Request, res: Response, next: NextFunction) {
