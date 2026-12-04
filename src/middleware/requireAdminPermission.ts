@@ -9,7 +9,8 @@ export type AdminPermission =
   | "beta_management"
   | "system_diagnostics"
   | "broadcast_management"
-  | "security_management";
+  | "security_management"
+  | "partner_management";
 
 export function requireAdminPermission(permission: AdminPermission) {
   return async (req: Request, _res: Response, next: NextFunction) => {
