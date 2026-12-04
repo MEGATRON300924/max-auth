@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { prisma } from "../database/prisma";
 import { AppError } from "../utils/AppError";
 import { ok } from "../utils/response";
+import { hashPassword } from "../security/password";
 
 const ALLOWED_SCOPES = new Set([
   "hosting.servers.read",
@@ -122,6 +123,7 @@ export const partnerIntegrationController = {
         const now = new Date();
         const application = await prisma.partnerIntegrationApplication.update({ where: { id: current.id }, data: { status: "SUSPENDED", approvedScopes: [], reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: now } });
         await prisma.partnerIntegrationCredential.updateMany({ where: { applicationId: current.id, revokedAt: null }, data: { revokedAt: now } });
+        if (current.oauthClientId) await prisma.oAuthClient.update({ where: { id: current.oauthClientId }, data: { isActive: false } });
         await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_SUSPENDED", applicationId: current.id, businessId: current.businessId } } });
         return ok(res, { application });
       }
@@ -130,20 +132,40 @@ export const partnerIntegrationController = {
       if (decision === "APPROVE") {
         const invalid = scopes.filter((scope) => !current.requestedScopes.includes(scope) || !ALLOWED_SCOPES.has(scope));
         if (invalid.length || scopes.length === 0) throw AppError.badRequest("Approved scopes must be a non-empty subset of the requested scopes", "INVALID_APPROVED_SCOPES", invalid);
+        if (!current.callbackUrl || !current.callbackUrl.startsWith("https://")) {
+          throw AppError.badRequest("A verified HTTPS customer OAuth callback URL is required before approval", "PARTNER_CALLBACK_REQUIRED");
+        }
         const secret = randomBytes(48).toString("base64url");
         const clientId = "maxp_" + randomBytes(18).toString("hex");
+        const oauthClientId = "max_client_partner_" + randomBytes(18).toString("hex");
+        const oauthClientSecret = randomBytes(48).toString("base64url");
         const result = await prisma.$transaction(async (tx) => {
+          const oauthClient = await tx.oAuthClient.create({
+            data: {
+              clientId: oauthClientId,
+              clientSecretHash: await hashPassword(oauthClientSecret),
+              name: current.integrationName,
+              ownerId: current.requestedById,
+              redirectUris: [current.callbackUrl!],
+              scopes: ["openid", "profile", "email"],
+              isConfidential: true
+            }
+          });
           const application = await tx.partnerIntegrationApplication.update({
             where: { id: current.id },
-            data: { status: "APPROVED", approvedScopes: scopes, reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: new Date() }
+            data: { status: "APPROVED", approvedScopes: scopes, oauthClientId: oauthClient.id, reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: new Date() }
           });
           const credential = await tx.partnerIntegrationCredential.create({
             data: { applicationId: current.id, label: "Primary production credential", clientId, secretHash: digest(secret) }
           });
-          await tx.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_APPROVED", applicationId: current.id, businessId: current.businessId, approvedScopes: scopes } } });
-          return { application, credential };
+          await tx.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_APPROVED", applicationId: current.id, businessId: current.businessId, approvedScopes: scopes, oauthClientId: oauthClient.id } } });
+          return { application, credential, oauthClient };
         });
-        return ok(res, { application: result.application, credential: { id: result.credential.id, clientId, clientSecret: secret, shownOnce: true } });
+        return ok(res, {
+          application: result.application,
+          credential: { id: result.credential.id, clientId, clientSecret: secret, shownOnce: true },
+          oauth: { clientId: result.oauthClient.clientId, clientSecret: oauthClientSecret, redirectUri: current.callbackUrl, scopes: result.oauthClient.scopes, shownOnce: true }
+        });
       }
       const application = await prisma.partnerIntegrationApplication.update({
         where: { id: current.id },
