@@ -30,6 +30,7 @@ router.get("/applications", partnerIntegrationController.listMine);
 router.get("/account-links", partnerIntegrationController.listAccountLinks);
 router.delete("/account-links/:linkId", validate(z.object({ params: z.object({ linkId: z.string().uuid() }) })), partnerIntegrationController.revokeUserAccountLink);
 router.post("/applications/:applicationId/credentials/rotate", validate(z.object({ params: z.object({ applicationId: z.string().uuid() }) })), partnerIntegrationController.rotateCredentials);
+router.post("/applications/:applicationId/oauth/rotate", validate(z.object({ params: z.object({ applicationId: z.string().uuid() }) })), partnerIntegrationController.rotateOAuthClientSecret);
 router.get("/admin/applications", requirePlatformOwner, partnerIntegrationController.listForOwner);
 router.patch("/admin/applications/:applicationId/review", requirePlatformOwner, validate(reviewSchema), partnerIntegrationController.review);
 
