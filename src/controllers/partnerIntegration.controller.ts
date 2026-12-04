@@ -59,7 +59,7 @@ export const partnerIntegrationController = {
     try {
       const applications = await prisma.partnerIntegrationApplication.findMany({
         where: { business: { memberships: { some: { userId: req.user!.sub, status: "ACTIVE", role: { in: ["OWNER", "ADMINISTRATOR"] } } } } },
-        include: { business: { select: { businessId: true, displayName: true, verificationStatus: true } }, credentials: { select: { id: true, label: true, clientId: true, createdAt: true, lastUsedAt: true, expiresAt: true, revokedAt: true } } },
+        include: { business: { select: { businessId: true, displayName: true, verificationStatus: true } }, oauthClient: { select: { clientId: true, redirectUris: true, scopes: true, isActive: true } }, credentials: { select: { id: true, label: true, clientId: true, createdAt: true, lastUsedAt: true, expiresAt: true, revokedAt: true } } },
         orderBy: { createdAt: "desc" }
       });
       return ok(res, { applications });
@@ -212,6 +212,35 @@ export const partnerIntegrationController = {
         data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_ACCOUNT_LINK_REVOKED_BY_USER", applicationId: link.applicationId, linkId: link.id } }
       });
       return ok(res, { revoked: true, partnerAccessRevoked: true });
+    } catch (error) { next(error); }
+  },
+
+  async rotateOAuthClientSecret(req: Request, res: Response, next: NextFunction) {
+    try {
+      const application = await prisma.partnerIntegrationApplication.findUnique({
+        where: { id: req.params.applicationId },
+        select: { id: true, businessId: true, status: true, oauthClientId: true }
+      });
+      if (!application || !application.oauthClientId) throw AppError.notFound("Partner OAuth client not found");
+      const membership = await prisma.businessMembership.findFirst({
+        where: { businessId: application.businessId, userId: req.user!.sub, status: "ACTIVE", role: { in: ["OWNER", "ADMINISTRATOR"] } }
+      });
+      if (!membership) throw AppError.forbidden("Only the partner business owner or administrator can rotate OAuth credentials");
+      if (application.status !== "APPROVED") throw AppError.conflict("OAuth credentials can only be rotated for an approved partner");
+      const secret = randomBytes(48).toString("base64url");
+      const now = new Date();
+      const client = await prisma.$transaction(async (tx) => {
+        const updated = await tx.oAuthClient.update({
+          where: { id: application.oauthClientId! },
+          data: { clientSecretHash: await hashPassword(secret) }
+        });
+        await tx.oAuthAccessToken.updateMany({ where: { clientId: updated.id, revokedAt: null }, data: { revokedAt: now } });
+        await tx.oAuthRefreshToken.updateMany({ where: { clientId: updated.id, revokedAt: null }, data: { revokedAt: now } });
+        await tx.oAuthAuthorizationCode.deleteMany({ where: { clientId: updated.id } });
+        await tx.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_OAUTH_SECRET_ROTATED", applicationId: application.id, businessId: application.businessId, oauthClientId: updated.id } } });
+        return updated;
+      });
+      return ok(res, { oauth: { clientId: client.clientId, clientSecret: secret, shownOnce: true, activeSessionsRevoked: true } });
     } catch (error) { next(error); }
   },
 
