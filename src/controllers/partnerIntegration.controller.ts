@@ -107,7 +107,7 @@ export const partnerIntegrationController = {
   async createAccountLink(req: Request, res: Response, next: NextFunction) {
     try {
       if (!req.partner) throw AppError.unauthorized("Partner authentication context is missing");
-      const token = req.header("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+      const token = req.header("authorization")?.replace(/^Bearer\s+/i, "").trim();
       if (!token) throw AppError.unauthorized("A MAX customer access token is required", "MAX_CUSTOMER_TOKEN_REQUIRED");
       const application = await prisma.partnerIntegrationApplication.findUnique({
         where: { id: req.partner.applicationId },
