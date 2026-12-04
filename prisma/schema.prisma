@@ -943,6 +943,7 @@ model PartnerIntegrationApplication {
   reviewedBy     User?                    @relation("PartnerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   integrationName String                  @map("integration_name") @db.VarChar(120)
   websiteUrl     String                   @map("website_url") @db.VarChar(2048)
+  connectorBaseUrl String?                 @map("connector_base_url") @db.VarChar(2048)
   callbackUrl    String?                  @map("callback_url") @db.VarChar(2048)
   description    String                   @db.VarChar(2000)
   requestedScopes String[]                @default([]) @map("requested_scopes")
