@@ -204,7 +204,8 @@ router.post("/users/:userId/partner-connector-token", async (req, res, next) => 
     const token = jwt.sign({
       sub: req.params.userId,
       partner_application_id: application.id,
-      business_id: application.businessId,
+      business_id: application.business.businessId,
+      business_record_id: application.businessId,
       linked_account_id: link.id,
       partner_customer_id: link.partnerCustomerId,
       external_account_id: link.externalAccountId,
