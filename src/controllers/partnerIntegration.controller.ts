@@ -18,17 +18,6 @@ function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function requirePlatformOwner(req: Request) {
-  if (!req.user) throw AppError.unauthorized();
-  const user = await prisma.user.findUnique({
-    where: { id: req.user.sub },
-    select: { username: true, isAdmin: true, status: true }
-  });
-  if (!user || user.username !== "zionopaaje" || !user.isAdmin || user.status !== "ACTIVE") {
-    throw AppError.forbidden("Only the MAX platform owner can review partner integrations");
-  }
-}
-
 export const partnerIntegrationController = {
   async apply(req: Request, res: Response, next: NextFunction) {
     try {
@@ -67,7 +56,7 @@ export const partnerIntegrationController = {
   async listMine(req: Request, res: Response, next: NextFunction) {
     try {
       const applications = await prisma.partnerIntegrationApplication.findMany({
-        where: { business: { memberships: { some: { userId: req.user!.sub, status: "ACTIVE" } } } },
+        where: { business: { memberships: { some: { userId: req.user!.sub, status: "ACTIVE", role: { in: ["OWNER", "ADMINISTRATOR"] } } } } },
         include: { business: { select: { businessId: true, displayName: true, verificationStatus: true } }, credentials: { select: { id: true, label: true, clientId: true, createdAt: true, lastUsedAt: true, expiresAt: true, revokedAt: true } } },
         orderBy: { createdAt: "desc" }
       });
@@ -77,7 +66,6 @@ export const partnerIntegrationController = {
 
   async listForOwner(req: Request, res: Response, next: NextFunction) {
     try {
-      await requirePlatformOwner(req);
       const applications = await prisma.partnerIntegrationApplication.findMany({
         include: { business: { select: { businessId: true, displayName: true, legalName: true, email: true, websiteUrl: true, verificationStatus: true } }, requestedBy: { select: { id: true, username: true, email: true } } },
         orderBy: [{ status: "asc" }, { createdAt: "asc" }]
@@ -92,7 +80,15 @@ export const partnerIntegrationController = {
       const { decision, approvedScopes, reviewNote } = req.body;
       const current = await prisma.partnerIntegrationApplication.findUnique({ where: { id: req.params.applicationId } });
       if (!current) throw AppError.notFound("Partner integration application not found");
-      if (current.status !== "PENDING") throw AppError.conflict("Only pending partner applications can be reviewed");
+      if (decision === "SUSPEND") {
+        if (current.status !== "APPROVED") throw AppError.conflict("Only approved partner integrations can be suspended");
+        const now = new Date();
+        const application = await prisma.partnerIntegrationApplication.update({ where: { id: current.id }, data: { status: "SUSPENDED", approvedScopes: [], reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: now } });
+        await prisma.partnerIntegrationCredential.updateMany({ where: { applicationId: current.id, revokedAt: null }, data: { revokedAt: now } });
+        await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_SUSPENDED", applicationId: current.id, businessId: current.businessId } } });
+        return ok(res, { application });
+      }
+      if (current.status !== "PENDING") throw AppError.conflict("Only pending partner applications can be approved or rejected");
       const scopes = [...new Set(approvedScopes as string[])];
       if (decision === "APPROVE") {
         const invalid = scopes.filter((scope) => !current.requestedScopes.includes(scope) || !ALLOWED_SCOPES.has(scope));
@@ -114,10 +110,9 @@ export const partnerIntegrationController = {
       }
       const application = await prisma.partnerIntegrationApplication.update({
         where: { id: current.id },
-        data: { status: decision === "REJECT" ? "REJECTED" : "SUSPENDED", approvedScopes: [], reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: new Date() }
+        data: { status: "REJECTED", approvedScopes: [], reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: new Date() }
       });
-      await prisma.partnerIntegrationCredential.updateMany({ where: { applicationId: current.id, revokedAt: null }, data: { revokedAt: new Date() } });
-      await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_" + decision, applicationId: current.id, businessId: current.businessId } } });
+      await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_REJECTED", applicationId: current.id, businessId: current.businessId } } });
       return ok(res, { application });
     } catch (error) { next(error); }
   }
