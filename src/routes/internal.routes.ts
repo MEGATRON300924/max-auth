@@ -198,6 +198,9 @@ router.post("/users/:userId/partner-connector-token", async (req, res, next) => 
     if (!application.approvedScopes.includes(requiredScope)) {
       return res.status(403).json({ success: false, error: { code: "PARTNER_SCOPE_NOT_APPROVED", message: "This partner operation requires a scope that has not been approved." } });
     }
+    if (!link.consentedScopes.includes(requiredScope)) {
+      return res.status(403).json({ success: false, error: { code: "PARTNER_SCOPE_NOT_CONSENTED", message: "The MAX user has not consented to this hosting permission." } });
+    }
     if (!env.OIDC_PRIVATE_KEY || !env.OIDC_ISSUER) {
       return res.status(503).json({ success: false, error: { code: "PARTNER_SIGNING_NOT_CONFIGURED", message: "MAX partner connector signing is not configured." } });
     }
