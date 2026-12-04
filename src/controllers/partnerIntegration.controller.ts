@@ -192,14 +192,26 @@ export const partnerIntegrationController = {
   async revokeUserAccountLink(req: Request, res: Response, next: NextFunction) {
     try {
       const link = await prisma.partnerAccountLink.findFirst({
-        where: { id: req.params.linkId, userId: req.user!.sub, revokedAt: null }
+        where: { id: req.params.linkId, userId: req.user!.sub, revokedAt: null },
+        include: { application: { select: { oauthClientId: true } } }
       });
       if (!link) throw AppError.notFound("Active partner account link not found");
-      await prisma.partnerAccountLink.update({ where: { id: link.id }, data: { revokedAt: new Date() } });
+      if (link.application.oauthClientId) {
+        const consent = await prisma.oAuthConsent.findFirst({
+          where: { clientId: link.application.oauthClientId, userId: req.user!.sub, revokedAt: null }
+        });
+        if (consent) {
+          await oauthService.revokeConsent(req.user!.sub, consent.id);
+        } else {
+          await prisma.partnerAccountLink.updateMany({ where: { applicationId: link.applicationId, userId: req.user!.sub, revokedAt: null }, data: { revokedAt: new Date() } });
+        }
+      } else {
+        await prisma.partnerAccountLink.updateMany({ where: { applicationId: link.applicationId, userId: req.user!.sub, revokedAt: null }, data: { revokedAt: new Date() } });
+      }
       await prisma.auditLog.create({
         data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_ACCOUNT_LINK_REVOKED_BY_USER", applicationId: link.applicationId, linkId: link.id } }
       });
-      return ok(res, { revoked: true });
+      return ok(res, { revoked: true, partnerAccessRevoked: true });
     } catch (error) { next(error); }
   },
 
@@ -223,6 +235,7 @@ export const partnerIntegrationController = {
         const now = new Date();
         const application = await prisma.partnerIntegrationApplication.update({ where: { id: current.id }, data: { status: "SUSPENDED", approvedScopes: [], reviewNote: reviewNote || null, reviewedById: req.user!.sub, reviewedAt: now } });
         await prisma.partnerIntegrationCredential.updateMany({ where: { applicationId: current.id, revokedAt: null }, data: { revokedAt: now } });
+        await prisma.partnerAccountLink.updateMany({ where: { applicationId: current.id, revokedAt: null }, data: { revokedAt: now } });
         if (current.oauthClientId) await prisma.oAuthClient.update({ where: { id: current.oauthClientId }, data: { isActive: false } });
         await prisma.auditLog.create({ data: { userId: req.user!.sub, action: "ADMIN_ACTION", metadata: { action: "PARTNER_INTEGRATION_SUSPENDED", applicationId: current.id, businessId: current.businessId } } });
         return ok(res, { application });
