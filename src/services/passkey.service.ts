@@ -7,6 +7,7 @@ import {
 import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
+  AuthenticatorTransportFuture,
 } from "@simplewebauthn/server";
 import { prisma } from "../database/prisma";
 import { env } from "../config/env";
@@ -135,7 +136,7 @@ export const passkeyService = {
       credential: {
         id: passkey.credentialId, publicKey: Buffer.from(passkey.publicKey, "base64url"),
         counter: Number(passkey.counter),
-        transports: passkey.transports ? passkey.transports.split(",") as AuthenticatorTransport[] : undefined,
+        transports: passkey.transports ? passkey.transports.split(",") as AuthenticatorTransportFuture[] : undefined,
       },
       requireUserVerification: true,
     });
