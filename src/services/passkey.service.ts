@@ -23,12 +23,13 @@ const rpID = env.WEBAUTHN_RP_ID;
 const origin = env.WEBAUTHN_ORIGIN;
 
 function ensureConfigured() {
-  if (!rpID || !origin || !origin.startsWith("https://")) {
+  if (!rpID || !origin || (!origin.startsWith("https://") && !(env.NODE_ENV !== "production" && origin.startsWith("http://localhost")))) {
     throw new Error("WebAuthn requires WEBAUTHN_RP_ID and an HTTPS WEBAUTHN_ORIGIN.");
   }
 }
 
 async function saveChallenge(challenge: string, userId: string | null, purpose: "REGISTRATION" | "AUTHENTICATION") {
+  await prisma.webAuthnChallenge.deleteMany({ where: { OR: [{ expiresAt: { lte: new Date() } }, { usedAt: { not: null } }] } });
   await prisma.webAuthnChallenge.create({
     data: { challenge, userId, purpose, expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS) },
   });
@@ -140,9 +141,9 @@ export const passkeyService = {
       requireUserVerification: true,
     });
     if (!verification.verified) throw AppError.unauthorized("Passkey sign-in failed.", "INVALID_PASSKEY");
+    await mfaService.verifyLoginFactor(user.id, mfaCode);
     await consumeChallenge(challenge.challenge, "AUTHENTICATION", user.id);
     await prisma.passkey.update({ where: { id: passkey.id }, data: { counter: BigInt(verification.authenticationInfo.newCounter), lastUsedAt: new Date() } });
-    await mfaService.verifyLoginFactor(user.id, mfaCode);
     const device = await deviceService.identifyOrCreateDevice(user.id, ctx, ctx.clientHint);
     const tokens = await tokenService.issueTokenPair(user, { deviceId: device.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, rememberMe });
     await auditService.recordLogin({ userId: user.id, success: true, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent });
@@ -153,8 +154,6 @@ export const passkeyService = {
   async remove(userId: string, passkeyId: string) {
     const passkey = await prisma.passkey.findFirst({ where: { id: passkeyId, userId } });
     if (!passkey) throw AppError.notFound("Passkey not found.");
-    const count = await prisma.passkey.count({ where: { userId } });
-    if (count <= 1) throw AppError.badRequest("Add another passkey or recovery method before removing your last passkey.", "LAST_PASSKEY");
     await prisma.passkey.delete({ where: { id: passkey.id } });
     await auditService.record("ADMIN_ACTION", { userId, metadata: { action: "PASSKEY_REVOKED", credentialId: passkey.credentialId.slice(0, 12) } });
     return { message: "Passkey removed." };
