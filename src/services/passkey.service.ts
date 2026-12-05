@@ -15,7 +15,6 @@ import { auditService } from "./audit.service";
 import { deviceService } from "./device.service";
 import { tokenService } from "./token.service";
 import { mfaService } from "./mfa.service";
-import type { AuthenticatorTransport } from "@simplewebauthn/server";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const rpName = "MAX Account";
@@ -111,7 +110,7 @@ export const passkeyService = {
     const options = await generateAuthenticationOptions({
       rpID, allowCredentials: credentials.map((item) => ({
         id: item.credentialId, type: "public-key" as const,
-        transports: item.transports ? item.transports.split(",") as AuthenticatorTransport[] : undefined,
+        transports: item.transports ? item.transports.split(",") as NonNullable<Parameters<typeof generateAuthenticationOptions>[0]["allowCredentials"]>[number]["transports"] : undefined,
       })),
       userVerification: "required", timeout: 60000,
     });
