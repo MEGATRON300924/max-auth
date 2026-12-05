@@ -8,7 +8,7 @@ import { validate } from "../middleware/validate";
 const router = Router();
 const registrationSchema = z.object({ body: z.object({ response: z.record(z.string(), z.unknown()), label: z.string().max(80).optional() }) });
 const authenticationSchema = z.object({ body: z.object({ identifier: z.string().min(3).max(255) }) });
-const verifyAuthenticationSchema = z.object({ body: z.object({ identifier: z.string().min(3).max(255), response: z.record(z.string(), z.unknown()), rememberMe: z.boolean().optional() }) });
+const verifyAuthenticationSchema = z.object({ body: z.object({ identifier: z.string().min(3).max(255), response: z.record(z.string(), z.unknown()), rememberMe: z.boolean().optional(), mfaCode: z.string().min(6).max(32).optional() }) });
 
 router.get("/", authenticate, passkeyController.list);
 router.post("/registration/options", authenticate, sensitiveActionRateLimiter, passkeyController.registrationOptions);
