@@ -14,6 +14,8 @@ import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { deviceService } from "./device.service";
 import { tokenService } from "./token.service";
+import { mfaService } from "./mfa.service";
+import type { AuthenticatorTransport } from "@simplewebauthn/server";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const rpName = "MAX Account";
@@ -116,7 +118,7 @@ export const passkeyService = {
     return options;
   },
 
-  async verifyAuthentication(identifier: string, response: AuthenticationResponseJSON, ctx: { ipAddress?: string; userAgent?: string; clientHint?: string }, rememberMe = true) {
+  async verifyAuthentication(identifier: string, response: AuthenticationResponseJSON, ctx: { ipAddress?: string; userAgent?: string; clientHint?: string }, rememberMe = true, mfaCode?: string) {
     ensureConfigured();
     const normalized = identifier.trim().toLowerCase();
     const user = await prisma.user.findFirst({ where: { OR: [{ email: normalized }, { username: normalized }] } });
@@ -140,6 +142,7 @@ export const passkeyService = {
     if (!verification.verified) throw AppError.unauthorized("Passkey sign-in failed.", "INVALID_PASSKEY");
     await consumeChallenge(challenge.challenge, "AUTHENTICATION", user.id);
     await prisma.passkey.update({ where: { id: passkey.id }, data: { counter: BigInt(verification.authenticationInfo.newCounter), lastUsedAt: new Date() } });
+    await mfaService.verifyLoginFactor(user.id, mfaCode);
     const device = await deviceService.identifyOrCreateDevice(user.id, ctx, ctx.clientHint);
     const tokens = await tokenService.issueTokenPair(user, { deviceId: device.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, rememberMe });
     await auditService.recordLogin({ userId: user.id, success: true, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent });
