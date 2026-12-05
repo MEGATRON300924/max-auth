@@ -25,7 +25,7 @@ export const passkeyController = {
   async verifyAuthentication(req: Request, res: Response, next: NextFunction) {
     try {
       res.setHeader("Cache-Control", "no-store");
-      const result = await passkeyService.verifyAuthentication(req.body.identifier, req.body.response, getRequestContext(req), req.body.rememberMe !== false);
+      const result = await passkeyService.verifyAuthentication(req.body.identifier, req.body.response, getRequestContext(req), req.body.rememberMe !== false, req.body.mfaCode);
       res.cookie(env.REFRESH_COOKIE_NAME, result.refreshToken, { ...cookieOptions, maxAge: env.SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000 });
       return ok(res, { user: result.user, accessToken: result.accessToken });
     } catch (error) { next(error); }
