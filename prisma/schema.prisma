@@ -188,6 +188,7 @@ model User {
   twoFactor           TwoFactorAuth?
   recoveryCodes       RecoveryCode[]
   passkeys            Passkey[]
+  webAuthnChallenges  WebAuthnChallenge[]
   connectedAccounts   ConnectedAccount[]
   oauthIntegrationStates OAuthIntegrationState[]
   aiProfile           AIProfile?
