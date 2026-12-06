@@ -20,6 +20,7 @@ export function requireAllowedRefreshOrigin(req: Request, _res: Response, next: 
     "https://home.max-ai.name.ng",
     "https://chat.max-ai.name.ng",
     "https://teachers.max-ai.name.ng",
+    "https://schools.max-ai.name.ng",
     "https://max-spotlight-graph.vercel.app",
     "https://spotlight.max-ai.name.ng",
   ];
