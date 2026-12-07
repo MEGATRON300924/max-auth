@@ -1,7 +1,9 @@
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../database/prisma";
+import { sessionRepository } from "../repositories/session.repository";
 import { oauthService } from "../services/oauth.service";
 import { verifyAccessToken } from "../security/jwt";
+import { isNativeSessionValid } from "../security/sessionValidation";
 import { AppError } from "../utils/AppError";
 
 const MAX_WEB_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
@@ -13,21 +15,20 @@ export async function authenticateOAuthAdmin(req: Request, _res: Response, next:
     if (!token) return next(AppError.unauthorized("A MAX Account access token is required"));
 
     let userId = "";
+    let nativePayload: ReturnType<typeof verifyAccessToken> | undefined;
     try {
-      const payload = verifyAccessToken(token);
-      const session = await prisma.session.findUnique({
-        where: { id: payload.sessionId },
-        select: { userId: true, isRevoked: true, expiresAt: true, user: { select: { status: true } } },
-      });
-      if (session && !session.isRevoked && session.expiresAt > new Date() &&
-          session.userId === payload.sub && session.user.status === "ACTIVE") {
-        userId = session.userId;
-      }
+      nativePayload = verifyAccessToken(token);
     } catch {
-      // OAuth access tokens are opaque; validate those through the OAuth token store below.
+      // OAuth access tokens are opaque and intentionally do not decode as JWTs.
     }
 
-    if (!userId) {
+    if (nativePayload) {
+      const session = await sessionRepository.findById(nativePayload.sessionId);
+      if (!isNativeSessionValid(session, nativePayload.sub)) {
+        return next(AppError.unauthorized("The MAX website session is invalid or expired"));
+      }
+      userId = session!.userId;
+    } else {
       const oauthSession = await oauthService.introspect(token);
       if (!oauthSession.active || !oauthSession.user ||
           oauthSession.client_id !== MAX_WEB_CLIENT_ID ||
