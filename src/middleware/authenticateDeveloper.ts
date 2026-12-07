@@ -4,6 +4,7 @@ import { sessionRepository } from "../repositories/session.repository";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 import { env } from "../config/env";
+import { isNativeSessionValid } from "../security/sessionValidation";
 
 const DEVELOPER_MANAGEMENT_SCOPE = "developer:manage";
 
@@ -33,12 +34,12 @@ export async function authenticateDeveloper(req: Request, _res: Response, next: 
   if (sessionPayload) {
     try {
       const session = await sessionRepository.findById(sessionPayload.sessionId);
-      if (session && !session.isRevoked && session.expiresAt > new Date() && session.userId === sessionPayload.sub && session.user.status === "ACTIVE") {
-        void sessionRepository.touchLastUsed(session.id).catch(() => undefined);
-        req.user = sessionPayload;
-        return next();
+      if (!isNativeSessionValid(session, sessionPayload.sub)) {
+        return next(AppError.unauthorized("Invalid or expired access token", "INVALID_TOKEN"));
       }
-      return next(AppError.unauthorized("Invalid or expired access token", "INVALID_TOKEN"));
+      void sessionRepository.touchActivity(session!.id, session!.absoluteExpiresAt).catch(() => undefined);
+      req.user = sessionPayload;
+      return next();
     } catch (error) {
       return next(error);
     }
