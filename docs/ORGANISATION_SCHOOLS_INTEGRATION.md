@@ -66,7 +66,7 @@ MAX Backend must resolve school roles from its own active `SchoolMembership` rec
 
 ## Organisation logos
 
-The existing `Business.logoUrl` field is used. Logo uploads are owner/administrator-only and accept PNG, JPEG, or WebP image data up to 512 KiB. The service validates the content signature and stores the image bytes and MIME type in MAX Auth's database. The public logo route returns the image with `X-Content-Type-Options: nosniff`; it does not expose raw bytes through business JSON responses.
+The existing `Business.logoUrl` field is used. Logo uploads are owner/administrator-only and accept PNG, JPEG, or WebP image data up to 512 KiB. The service validates the content signature and stores image bytes and MIME type in a separate one-to-one `BusinessLogo` table. Keeping binary data out of the `Business` row prevents existing organisation queries from accidentally serializing logo bytes. The public logo route returns the image with `X-Content-Type-Options: nosniff`; it does not expose raw bytes through business JSON responses.
 
 - `POST /api/v1/businesses/:businessId/logo` body: `{ "contentType": "image/png", "data": "BASE64_IMAGE_DATA" }`
 - `DELETE /api/v1/businesses/:businessId/logo`
