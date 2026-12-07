@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { verifyAccessToken } from "../security/jwt";
 import { AppError } from "../utils/AppError";
 import { sessionRepository } from "../repositories/session.repository";
+import { isNativeSessionValid } from "../security/sessionValidation";
 
 /**
  * Requires a valid Bearer access token in the Authorization header.
@@ -29,10 +30,10 @@ export async function authenticate(
 
   try {
     const session = await sessionRepository.findById(payload.sessionId);
-    if (!session || session.isRevoked || session.expiresAt <= new Date() || session.absoluteExpiresAt <= new Date() || session.userId !== payload.sub || session.user.status !== "ACTIVE") {
+    if (!isNativeSessionValid(session, payload.sub)) {
       return next(AppError.unauthorized("Session is no longer valid", "SESSION_REVOKED"));
     }
-    void sessionRepository.touchActivity(session.id, session.absoluteExpiresAt).catch(() => undefined);
+    void sessionRepository.touchActivity(session!.id, session!.absoluteExpiresAt).catch(() => undefined);
     req.user = payload;
     return next();
   } catch (error) {
