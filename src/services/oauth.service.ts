@@ -211,7 +211,11 @@ export const oauthService = {
 
     if (!claim) {
       const latest = await prisma.oAuthRefreshToken.findUnique({ where: { id: record.id }, select: { revokedAt: true } });
-      if (latest?.revokedAt && wasRotatedRecently(latest.revokedAt, now)) {
+      // `now` was captured before the conditional update. A competing request
+      // can commit its rotation after that timestamp, so compare against a fresh
+      // observation time or a legitimate concurrent rotation looks like replay.
+      const rotationObservedAt = new Date();
+      if (latest?.revokedAt && wasRotatedRecently(latest.revokedAt, rotationObservedAt)) {
         throw AppError.conflict("This refresh token was just rotated by another request. Retry with the updated token.", "REFRESH_TOKEN_ROTATED");
       }
       if (latest?.revokedAt) {
@@ -231,14 +235,13 @@ export const oauthService = {
       scope: record.scopes.join(" "),
     };
   },
-  async revokeToken(token: string, clientId: string, clientSecret?: string) { const client = await loadClient(clientId); if (client.isConfidential && (!clientSecret || !(await verifyPassword(client.clientSecretHash, clientSecret)))) throw AppError.unauthorized("Invalid client credentials", "INVALID_CLIENT"); const hash = hashToken(token || ""); await prisma.$transaction([prisma.oAuthAccessToken.updateMany({ where: { tokenHash: hash, clientId: client.id, revokedAt: null }, data: { revokedAt: new Date() } }), prisma.oAuthRefreshToken.updateMany({ where: { tokenHash: hash, clientId: client.id, revokedAt: null }, data: { revokedAt: new Date() } })]); },
+  async revokeToken(token: string, clientId: string, clientSecret?: string) { const client = await loadClient(clientId); if (client.isConfidential && (!clientSecret || !(await verifyPassword(client.clientSecretHash, clientSecret)))) throw AppError.unauthorized("Invalid client credentials", "INVALID_CLIENT"); const hash = hashToken(token || ""); const now = new Date(); const refreshRecord = await prisma.oAuthRefreshToken.findUnique({ where: { tokenHash: hash }, select: { clientId: true, familyId: true } }); if (refreshRecord?.clientId === client.id) { await prisma.$transaction([prisma.oAuthAccessToken.updateMany({ where: { refreshFamilyId: refreshRecord.familyId, revokedAt: null }, data: { revokedAt: now } }), prisma.oAuthRefreshToken.updateMany({ where: { familyId: refreshRecord.familyId, revokedAt: null }, data: { revokedAt: now } })]); return; } await prisma.oAuthAccessToken.updateMany({ where: { tokenHash: hash, clientId: client.id, revokedAt: null }, data: { revokedAt: now } }); },
   async introspect(token: string): Promise<OAuthIntrospectionResult> { const hash = hashToken(token || ""); const record = await prisma.oAuthAccessToken.findUnique({ where: { tokenHash: hash }, include: { user: { select: { id: true, email: true, username: true, displayName: true, avatarUrl: true, subscriptionTier: true, verificationStatus: true, status: true, isAdmin: true } }, client: { select: { clientId: true, isActive: true } }, businessContext: { select: { id: true, businessId: true, displayName: true, status: true, verificationStatus: true, emailVerifiedAt: true } } } }); if (!record || record.revokedAt || record.expiresAt < new Date() || record.user.status !== "ACTIVE" || !record.client.isActive) return { active: false }; let businessRole: string | undefined; if (record.businessId) { const membership = await prisma.businessMembership.findUnique({ where: { businessId_userId: { businessId: record.businessId, userId: record.userId } }, select: { role: true, status: true } }); const connection = await prisma.businessAppConnection.findUnique({ where: { businessId_clientId: { businessId: record.businessId, clientId: record.clientId } }, select: { status: true } }); if (!record.businessContext || record.businessContext.status !== "ACTIVE" || record.businessContext.verificationStatus !== "VERIFIED" || (record.scopes.includes("business:apps:manage") && !record.businessContext.emailVerifiedAt) || !membership || membership.status !== "ACTIVE" || !connection || connection.status !== "ACTIVE") return { active: false }; businessRole = membership.role; } if (record.refreshFamilyId) {
       const now = new Date();
-      const refreshTokens = await prisma.oAuthRefreshToken.findMany({ where: { familyId: record.refreshFamilyId, revokedAt: null }, select: { id: true, absoluteExpiresAt: true } });
-      if (refreshTokens.length) {
-        const idleExpiresAt = calculateIdleExpiry(now, refreshTokens[0].absoluteExpiresAt, env.SESSION_IDLE_TIMEOUT_DAYS);
-        await prisma.oAuthRefreshToken.updateMany({ where: { familyId: record.refreshFamilyId, revokedAt: null }, data: { lastUsedAt: now, idleExpiresAt } });
-      }
+      const refreshTokens = await prisma.oAuthRefreshToken.findMany({ where: { familyId: record.refreshFamilyId, revokedAt: null, expiresAt: { gt: now }, idleExpiresAt: { gt: now }, absoluteExpiresAt: { gt: now } }, select: { id: true, absoluteExpiresAt: true } });
+      if (!refreshTokens.length) return { active: false };
+      const idleExpiresAt = calculateIdleExpiry(now, refreshTokens[0].absoluteExpiresAt, env.SESSION_IDLE_TIMEOUT_DAYS);
+      await prisma.oAuthRefreshToken.updateMany({ where: { familyId: record.refreshFamilyId, revokedAt: null, expiresAt: { gt: now }, idleExpiresAt: { gt: now }, absoluteExpiresAt: { gt: now } }, data: { lastUsedAt: now, idleExpiresAt } });
     }
     return { active: true, client_id: record.client.clientId, user: record.user, scopes: record.scopes, ...(record.businessContext ? { business_id: record.businessContext.businessId, business_name: record.businessContext.displayName, business_role: businessRole } : {}), exp: Math.floor(record.expiresAt.getTime() / 1000) }; },
 };
