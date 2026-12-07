@@ -1,3 +1,4 @@
+import jwt from "jsonwebtoken";
 import { signAccessToken, verifyAccessToken, signRefreshToken, verifyRefreshToken } from "../src/security/jwt";
 
 describe("jwt security", () => {
@@ -39,5 +40,23 @@ describe("jwt security", () => {
     });
     const tampered = token.slice(0, -2) + "xx";
     expect(() => verifyAccessToken(tampered)).toThrow();
+  });
+
+  it("rejects a native access token signed with an unexpected algorithm", () => {
+    const token = jwt.sign(
+      { sub: "user-123", username: "megatron", tier: "FREE", sessionId: "session-abc", type: "access" },
+      process.env.JWT_ACCESS_SECRET as string,
+      { algorithm: "HS512", issuer: "max-auth", audience: "max-ecosystem", expiresIn: "15m" },
+    );
+    expect(() => verifyAccessToken(token)).toThrow();
+  });
+
+  it("rejects a correctly signed token with missing required identity claims", () => {
+    const token = jwt.sign(
+      { sub: "user-123", type: "access" },
+      process.env.JWT_ACCESS_SECRET as string,
+      { algorithm: "HS256", issuer: "max-auth", audience: "max-ecosystem", expiresIn: "15m" },
+    );
+    expect(() => verifyAccessToken(token)).toThrow();
   });
 });
