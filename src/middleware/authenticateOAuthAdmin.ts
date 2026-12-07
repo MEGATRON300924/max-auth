@@ -15,17 +15,20 @@ export async function authenticateOAuthAdmin(req: Request, _res: Response, next:
     if (!token) return next(AppError.unauthorized("A MAX Account access token is required"));
 
     let userId = "";
+    let nativePayload: ReturnType<typeof verifyAccessToken> | undefined;
     try {
-      const payload = verifyAccessToken(token);
-      const session = await sessionRepository.findById(payload.sessionId);
-      if (isNativeSessionValid(session, payload.sub)) {
-        userId = session!.userId;
-      }
+      nativePayload = verifyAccessToken(token);
     } catch {
-      // OAuth access tokens are opaque; validate those through the OAuth token store below.
+      // OAuth access tokens are opaque and intentionally do not decode as JWTs.
     }
 
-    if (!userId) {
+    if (nativePayload) {
+      const session = await sessionRepository.findById(nativePayload.sessionId);
+      if (!isNativeSessionValid(session, nativePayload.sub)) {
+        return next(AppError.unauthorized("The MAX website session is invalid or expired"));
+      }
+      userId = session!.userId;
+    } else {
       const oauthSession = await oauthService.introspect(token);
       if (!oauthSession.active || !oauthSession.user ||
           oauthSession.client_id !== MAX_WEB_CLIENT_ID ||
