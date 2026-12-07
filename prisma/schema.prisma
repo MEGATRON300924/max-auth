@@ -329,7 +329,7 @@ model VerificationToken {
   userId     String       @db.Uuid
   user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash  String       @unique
-  oauthRequestToken String? @db.VarChar(8192)
+  oauthRequestToken String? @map("oauth_request_token") @db.VarChar(8192)
   purpose    TokenPurpose
   expiresAt  DateTime
   usedAt     DateTime?
