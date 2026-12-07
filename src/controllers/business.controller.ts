@@ -9,6 +9,35 @@ function context(req: Request) {
 }
 
 export const businessController = {
+  async context(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const activeOrganisationId = typeof req.query.activeOrganisationId === "string" ? req.query.activeOrganisationId : undefined;
+      return ok(res, await businessService.organisationContextForUser(req.user!.sub, activeOrganisationId));
+    } catch (err) { next(err); }
+  },
+
+  async publicLogo(req: Request, res: Response, next: NextFunction) {
+    try {
+      const logo = await businessService.publicOrganisationLogo(req.params.businessId);
+      if (!logo) return res.status(404).end();
+      res.setHeader("Content-Type", logo.contentType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.send(logo.data);
+    } catch (err) { next(err); }
+  },
+
+  async uploadLogo(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, await businessService.uploadOrganisationLogo(req.params.businessId, req.user!.sub, req.body.contentType, req.body.data, context(req))); }
+    catch (err) { next(err); }
+  },
+
+  async removeLogo(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, await businessService.removeOrganisationLogo(req.params.businessId, req.user!.sub, context(req))); }
+    catch (err) { next(err); }
+  },
+
   async list(req: Request, res: Response, next: NextFunction) {
     try { return ok(res, { businesses: await businessService.listForUser(req.user!.sub) }); } catch (err) { next(err); }
   },
