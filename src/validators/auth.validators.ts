@@ -21,6 +21,7 @@ export const registerSchema = z.object({
     language: z.string().max(10).optional(),
     timezone: z.string().max(64).optional(),
     rememberMe: z.boolean().optional().default(true),
+    oauthRequestToken: z.string().min(20).max(8192).optional(),
   }).superRefine((body, ctx) => {
     if (body.ageGroup !== "AGE_18_PLUS" && !body.parentEmail) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["parentEmail"], message: "A parent or guardian email is required for accounts under 18." });
