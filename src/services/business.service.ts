@@ -86,7 +86,14 @@ export const businessService = {
       (normalizedType === "image/webp" && data.length >= 12 && data.toString("ascii",0,4) === "RIFF" && data.toString("ascii",8,12) === "WEBP");
     if (!validSignature) throw AppError.badRequest("Uploaded data is not a valid PNG, JPEG, or WebP image", "INVALID_LOGO_CONTENT");
     const logoUrl = `${(process.env.PUBLIC_AUTH_URL || "https://auth.max-ai.name.ng").replace(/\/$/, "")}/api/v1/businesses/${encodeURIComponent(businessId)}/logo`;
-    await prisma.business.update({ where: { id: businessId }, data: { logoData: data, logoContentType: normalizedType, logoUrl } });
+    await prisma.$transaction(async (tx) => {
+      await tx.businessLogo.upsert({
+        where: { businessId },
+        create: { businessId, data, contentType: normalizedType },
+        update: { data, contentType: normalizedType },
+      });
+      await tx.business.update({ where: { id: businessId }, data: { logoUrl } });
+    });
     await logBusiness(businessId, userId, "ORGANISATION_LOGO_UPLOADED", context, { contentType: normalizedType, bytes: data.length });
     return { logoUrl };
   },
@@ -94,18 +101,21 @@ export const businessService = {
   async removeOrganisationLogo(businessId: string, userId: string, context: Context) {
     const membership = await membershipFor(businessId, userId);
     requireRole(membership.role, ownerAdmin);
-    await prisma.business.update({ where: { id: businessId }, data: { logoData: null, logoContentType: null, logoUrl: null } });
+    await prisma.$transaction(async (tx) => {
+      await tx.businessLogo.deleteMany({ where: { businessId } });
+      await tx.business.update({ where: { id: businessId }, data: { logoUrl: null } });
+    });
     await logBusiness(businessId, userId, "ORGANISATION_LOGO_REMOVED", context);
     return { removed: true };
   },
 
   async publicOrganisationLogo(businessId: string) {
-    const business = await prisma.business.findUnique({
-      where: { id: businessId },
-      select: { logoData: true, logoContentType: true, status: true },
+    const logo = await prisma.businessLogo.findUnique({
+      where: { businessId },
+      include: { business: { select: { status: true } } },
     });
-    if (!business || business.status !== BusinessStatus.ACTIVE || !business.logoData || !business.logoContentType) return null;
-    return { data: Buffer.from(business.logoData), contentType: business.logoContentType };
+    if (!logo || logo.business.status !== BusinessStatus.ACTIVE) return null;
+    return { data: Buffer.from(logo.data), contentType: logo.contentType };
   },
   async listForUser(userId: string) {
     const rows = await prisma.businessMembership.findMany({
@@ -165,7 +175,7 @@ export const businessService = {
   },
 
   safeBusiness<T extends Record<string, any>>(business: T) {
-    const { emailVerificationTokenHash, emailVerificationExpiresAt, logoData, logoContentType, ...safe } = business;
+    const { emailVerificationTokenHash, emailVerificationExpiresAt, ...safe } = business;
     return safe;
   },
 
