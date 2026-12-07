@@ -564,8 +564,7 @@ model Business {
   businessType                String                     @map("business_type") @db.VarChar(80)
   websiteUrl                  String?                    @map("website_url") @db.VarChar(2048)
   logoUrl                     String?                    @map("logo_url") @db.VarChar(2048)
-  logoData                    Bytes?                     @map("logo_data")
-  logoContentType             String?                    @map("logo_content_type") @db.VarChar(32)
+  logoAsset                   BusinessLogo?
   description                 String?                    @db.VarChar(2000)
   registrationNumber          String?                    @map("registration_number") @db.VarChar(120)
   ownerId                     String                     @map("owner_id") @db.Uuid
@@ -589,6 +588,17 @@ model Business {
   @@index([status, verificationStatus])
   @@index([email])
   @@map("businesses")
+}
+
+model BusinessLogo {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @unique @map("business_id") @db.Uuid
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  data        Bytes
+  contentType String   @map("content_type") @db.VarChar(32)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("business_logos")
 }
 
 model BusinessMembership {
