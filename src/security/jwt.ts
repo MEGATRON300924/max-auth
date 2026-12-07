@@ -11,7 +11,7 @@ function hasNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function assertAccessPayload(payload: Record<string, unknown>): asserts payload is unknown as AccessTokenPayload {
+function assertAccessPayload(payload: Record<string, unknown>): asserts payload is AccessTokenPayload {
   if (!hasNonEmptyString(payload.sub) || !hasNonEmptyString(payload.username) ||
       !hasNonEmptyString(payload.tier) || !hasNonEmptyString(payload.sessionId) ||
       payload.type !== "access" ||
@@ -22,7 +22,7 @@ function assertAccessPayload(payload: Record<string, unknown>): asserts payload 
   }
 }
 
-function assertRefreshPayload(payload: Record<string, unknown>): asserts payload is unknown as RefreshTokenPayload {
+function assertRefreshPayload(payload: Record<string, unknown>): asserts payload is RefreshTokenPayload {
   if (!hasNonEmptyString(payload.sub) || !hasNonEmptyString(payload.sessionId) ||
       typeof payload.rememberMe !== "boolean" || payload.type !== "refresh") {
     throw new Error("Invalid refresh token claims");
