@@ -32,6 +32,81 @@ async function logBusiness(businessId: string, actorId: string, action: string, 
 }
 
 export const businessService = {
+  async organisationContextForUser(userId: string, activeOrganisationId?: string) {
+    const rows = await prisma.businessMembership.findMany({
+      where: { userId, status: { not: BusinessMemberStatus.REMOVED } },
+      include: { business: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const selected = activeOrganisationId
+      ? rows.find(({ business, status }) => business.id === activeOrganisationId && status === BusinessMemberStatus.ACTIVE && business.status === BusinessStatus.ACTIVE)
+      : undefined;
+    if (activeOrganisationId && !selected) {
+      throw AppError.forbidden("The selected organisation is not an active membership of this MAX Account", "ORGANISATION_CONTEXT_NOT_AVAILABLE");
+    }
+    return {
+      userId,
+      activeOrganisationId: selected?.business.id ?? null,
+      organisations: rows.map(({ id, business, role, status, createdAt }) => ({
+        id: business.id,
+        businessId: business.businessId,
+        name: business.displayName,
+        legalName: business.legalName,
+        organisationType: business.businessType.trim().toUpperCase() === "EDUCATION" ? "EDUCATION" : "BUSINESS",
+        businessType: business.businessType,
+        status: business.status,
+        verificationStatus: business.verificationStatus,
+        logoUrl: business.logoUrl,
+        membership: {
+          id,
+          role,
+          status,
+          isActive: status === BusinessMemberStatus.ACTIVE && business.status === BusinessStatus.ACTIVE,
+          joinedAt: createdAt,
+        },
+      })),
+    };
+  },
+
+  async uploadOrganisationLogo(businessId: string, userId: string, contentType: string, base64Data: string, context: Context) {
+    const membership = await membershipFor(businessId, userId);
+    requireRole(membership.role, ownerAdmin);
+    const normalizedType = contentType.toLowerCase().trim();
+    const allowed = new Set(["image/png", "image/jpeg", "image/webp"]);
+    if (!allowed.has(normalizedType)) throw AppError.badRequest("Organisation logo must be PNG, JPEG, or WebP", "UNSUPPORTED_LOGO_TYPE");
+    const dataUrlType = base64Data.match(/^data:([^;]+);base64,/i)?.[1]?.toLowerCase();
+    if (dataUrlType && dataUrlType !== normalizedType) throw AppError.badRequest("Logo content type does not match the uploaded data", "LOGO_CONTENT_TYPE_MISMATCH");
+    const clean = base64Data.replace(/^data:[^;]+;base64,/i, "");
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean) || clean.length % 4 === 1) throw AppError.badRequest("Logo data must be valid base64", "INVALID_LOGO_DATA");
+    const data = Buffer.from(clean, "base64");
+    if (!data.length || data.length > 512 * 1024) throw AppError.badRequest("Organisation logo must be 512 KB or smaller", "LOGO_TOO_LARGE");
+    const validSignature =
+      (normalizedType === "image/png" && data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) ||
+      (normalizedType === "image/jpeg" && data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) ||
+      (normalizedType === "image/webp" && data.length >= 12 && data.toString("ascii",0,4) === "RIFF" && data.toString("ascii",8,12) === "WEBP");
+    if (!validSignature) throw AppError.badRequest("Uploaded data is not a valid PNG, JPEG, or WebP image", "INVALID_LOGO_CONTENT");
+    const logoUrl = `${(process.env.PUBLIC_AUTH_URL || "https://auth.max-ai.name.ng").replace(/\/$/, "")}/api/v1/businesses/${encodeURIComponent(businessId)}/logo`;
+    await prisma.business.update({ where: { id: businessId }, data: { logoData: data, logoContentType: normalizedType, logoUrl } });
+    await logBusiness(businessId, userId, "ORGANISATION_LOGO_UPLOADED", context, { contentType: normalizedType, bytes: data.length });
+    return { logoUrl };
+  },
+
+  async removeOrganisationLogo(businessId: string, userId: string, context: Context) {
+    const membership = await membershipFor(businessId, userId);
+    requireRole(membership.role, ownerAdmin);
+    await prisma.business.update({ where: { id: businessId }, data: { logoData: null, logoContentType: null, logoUrl: null } });
+    await logBusiness(businessId, userId, "ORGANISATION_LOGO_REMOVED", context);
+    return { removed: true };
+  },
+
+  async publicOrganisationLogo(businessId: string) {
+    const business = await prisma.business.findUnique({
+      where: { id: businessId },
+      select: { logoData: true, logoContentType: true, status: true },
+    });
+    if (!business || business.status !== BusinessStatus.ACTIVE || !business.logoData || !business.logoContentType) return null;
+    return { data: Buffer.from(business.logoData), contentType: business.logoContentType };
+  },
   async listForUser(userId: string) {
     const rows = await prisma.businessMembership.findMany({
       where: { userId, status: BusinessMemberStatus.ACTIVE, business: { status: BusinessStatus.ACTIVE } },
