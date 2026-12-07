@@ -113,11 +113,12 @@ export const businessService = {
       include: { business: true },
       orderBy: { createdAt: "asc" },
     });
-    return rows.map(({ business, role, createdAt }) => ({
-      ...business,
-      emailVerificationTokenHash: undefined,
-      emailVerificationExpiresAt: undefined,
+    return rows.map(({ id, business, role, status, createdAt }) => ({
+      ...this.safeBusiness(business),
       role,
+      membershipId: id,
+      membershipStatus: status,
+      isActive: status === BusinessMemberStatus.ACTIVE && business.status === BusinessStatus.ACTIVE,
       joinedAt: createdAt,
     }));
   },
@@ -164,13 +165,13 @@ export const businessService = {
   },
 
   safeBusiness<T extends Record<string, any>>(business: T) {
-    const { emailVerificationTokenHash, emailVerificationExpiresAt, ...safe } = business;
+    const { emailVerificationTokenHash, emailVerificationExpiresAt, logoData, logoContentType, ...safe } = business;
     return safe;
   },
 
   async get(businessId: string, userId: string) {
     const membership = await membershipFor(businessId, userId);
-    return { ...this.safeBusiness(membership.business), role: membership.role };
+    return { ...this.safeBusiness(membership.business), role: membership.role, membership: { id: membership.id, status: membership.status, isActive: true, joinedAt: membership.createdAt } };
   },
 
   async update(businessId: string, userId: string, input: {
