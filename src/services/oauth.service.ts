@@ -211,7 +211,11 @@ export const oauthService = {
 
     if (!claim) {
       const latest = await prisma.oAuthRefreshToken.findUnique({ where: { id: record.id }, select: { revokedAt: true } });
-      if (latest?.revokedAt && wasRotatedRecently(latest.revokedAt, now)) {
+      // `now` was captured before the conditional update. A competing request
+      // can commit its rotation after that timestamp, so compare against a fresh
+      // observation time or a legitimate concurrent rotation looks like replay.
+      const rotationObservedAt = new Date();
+      if (latest?.revokedAt && wasRotatedRecently(latest.revokedAt, rotationObservedAt)) {
         throw AppError.conflict("This refresh token was just rotated by another request. Retry with the updated token.", "REFRESH_TOKEN_ROTATED");
       }
       if (latest?.revokedAt) {
