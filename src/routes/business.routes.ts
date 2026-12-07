@@ -37,14 +37,21 @@ const inviteSchema = z.object({ body: z.object({ email: z.string().trim().email(
 const acceptInvitationSchema = z.object({ body: z.object({ token: z.string().min(32).max(256) }) });
 const memberRoleSchema = z.object({ body: z.object({ role: z.nativeEnum(BusinessMemberRole) }) });
 const transferSchema = z.object({ body: z.object({ membershipId: z.string().uuid() }) });
+const logoSchema = z.object({ body: z.object({ contentType: z.string().min(1).max(64), data: z.string().min(1).max(700000) }) });
+
+// Organisation logos are public brand assets; uploads/removals remain owner/admin-only.
+router.get("/:businessId/logo", businessController.publicLogo);
 
 // Email verification is token-based and can be completed before signing in.
 router.post("/:businessId/verify-email", sensitiveActionRateLimiter, validate(verifySchema), businessController.verifyEmail);
 
 router.use(authenticate);
 router.get("/", businessController.list);
+router.get("/context", businessController.context);
 router.post("/", sensitiveActionRateLimiter, validate(createSchema), businessController.create);
 router.post("/invitations/accept", sensitiveActionRateLimiter, validate(acceptInvitationSchema), businessController.acceptInvitation);
+router.post("/:businessId/logo", sensitiveActionRateLimiter, validate(logoSchema), businessController.uploadLogo);
+router.delete("/:businessId/logo", sensitiveActionRateLimiter, businessController.removeLogo);
 router.get("/:businessId", businessController.get);
 router.patch("/:businessId", validate(updateSchema), businessController.update);
 router.post("/:businessId/resend-email-verification", sensitiveActionRateLimiter, businessController.resendEmailVerification);
