@@ -144,4 +144,53 @@ describe("OAuth refresh rotation and introspection", () => {
     }
     expect(db.oAuthRefreshToken.updateMany).toHaveBeenCalled();
   });
+  it("revokes every access token in a family when its refresh token is revoked", async () => {
+    db.oAuthRefreshToken.findUnique.mockResolvedValue({
+      clientId: client.id,
+      familyId: "refresh-family-id",
+    });
+    db.$transaction.mockResolvedValue([]);
+
+    await oauthService.revokeToken("refresh-token-to-revoke", client.clientId);
+
+    expect(db.oAuthAccessToken.updateMany).toHaveBeenCalledWith({
+      where: { refreshFamilyId: "refresh-family-id", revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+    expect(db.oAuthRefreshToken.updateMany).toHaveBeenCalledWith({
+      where: { familyId: "refresh-family-id", revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it("does not introspect an access token after its refresh family has expired or been revoked", async () => {
+    db.oAuthAccessToken.findUnique.mockResolvedValue({
+      tokenHash: hashToken("orphaned-access-token"),
+      clientId: client.id,
+      userId: "max-user-id",
+      businessId: null,
+      scopes: ["openid", "profile", "email", "offline_access"],
+      refreshFamilyId: "inactive-family",
+      expiresAt: future(10),
+      revokedAt: null,
+      user: {
+        id: "max-user-id",
+        email: "school-admin@example.test",
+        username: "schooladmin",
+        displayName: "School Admin",
+        avatarUrl: null,
+        subscriptionTier: "FREE",
+        verificationStatus: "VERIFIED",
+        status: "ACTIVE",
+        isAdmin: false,
+      },
+      client: { clientId: client.clientId, isActive: true },
+      businessContext: null,
+    });
+    db.oAuthRefreshToken.findMany.mockResolvedValue([]);
+
+    await expect(oauthService.introspect("orphaned-access-token")).resolves.toEqual({ active: false });
+    expect(db.oAuthRefreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
 });
