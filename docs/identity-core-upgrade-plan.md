@@ -1,6 +1,6 @@
 # MAX Auth Identity Core Upgrade
 
-Status: Phases 1 and 2 have compatibility-hardening changes merged; OAuth lifecycle review is in progress.
+Status: Native-session hardening is merged; route and OAuth lifecycle audits are documented; OIDC key lifecycle review is in progress.
 Base: `main`
 
 ## Non-negotiable compatibility requirements
@@ -54,12 +54,15 @@ Route audit observations:
 - Parental-consent token links are intentionally public, token-validated workflows; account-based approval additionally requires authentication.
 - Remaining route inventory and route-level credential-matrix tests are still required. This is not a claim that every route has been exhaustively verified.
 
-## Phase 3 — OIDC and key lifecycle (next)
+## Phase 3 — OIDC and key lifecycle (audit findings)
 
-- Verify discovery metadata, issuer consistency, JWKS output, key ID handling, and ID-token claims.
-- Design additive multi-key JWKS publication and key rotation. Retain old public keys until all tokens signed by them have expired.
-- Never treat an OIDC ID token as an API access token.
-- Do not change the current OIDC signing key or issuer during the compatibility phase.
+- Discovery is served at `/.well-known/openid-configuration`; JWKS is served at `/.well-known/jwks.json`.
+- Discovery advertises RS256 ID-token signing, the configured issuer, authorization/token/userinfo/JWKS endpoints, authorization-code and refresh grants, and S256 PKCE.
+- ID tokens are signed with `OIDC_PRIVATE_KEY`, use `OIDC_ISSUER` as issuer, the OAuth client ID as audience, and `OIDC_KEY_ID` as `kid`.
+- JWKS currently publishes exactly one RSA public key using the configured `OIDC_KEY_ID`. There is no multi-key overlap/rotation mechanism in the reviewed implementation.
+- Production startup requires both OIDC key environment variables and an HTTPS issuer, but the reviewed startup validation does not establish that the configured public key matches the private signing key. A mismatch could allow issuance to succeed while external verification fails.
+- `OIDC_ISSUER` and `APP_URL` are independently configurable. Keep issuer metadata and the ID-token `iss` claim identical; endpoint URLs must continue to point to the intended public auth host.
+- Next: add non-destructive key-pair consistency tests, discovery/JWKS contract tests, and a documented multi-key overlap design. Do not change the production key, issuer, key ID, or JWKS shape until existing consumers and rollout requirements are validated.
 
 ## Phase 4 — Session and OAuth lifecycle (audit findings)
 
@@ -84,6 +87,7 @@ Route audit observations:
 ## Operational status
 
 - PR #76, #78, and #79 are merged into `main`.
+- PR #80 contains documentation-only route, OAuth lifecycle, and OIDC audit findings; it remains open pending review.
 - No production environment variables changed by these PRs.
 - No signing keys rotated.
 - No sessions or tokens mass-revoked by these PRs.
