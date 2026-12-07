@@ -564,6 +564,8 @@ model Business {
   businessType                String                     @map("business_type") @db.VarChar(80)
   websiteUrl                  String?                    @map("website_url") @db.VarChar(2048)
   logoUrl                     String?                    @map("logo_url") @db.VarChar(2048)
+  logoData                    Bytes?                     @map("logo_data")
+  logoContentType             String?                    @map("logo_content_type") @db.VarChar(32)
   description                 String?                    @db.VarChar(2000)
   registrationNumber          String?                    @map("registration_number") @db.VarChar(120)
   ownerId                     String                     @map("owner_id") @db.Uuid
