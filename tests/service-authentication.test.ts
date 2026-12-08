@@ -75,7 +75,7 @@ describe("MAX internal service authentication", () => {
 
   it("binds the asserted MAX user to the route user ID", () => {
     const req = serviceRequest("service-secret", "user-1");
-    (req.headers as Record<string, string>)["x-max-user-id"] = "user-2";
+    req.headers["x-max-user-id"] = "user-2";
     const next = jest.fn();
     authenticateMaxService(req, {} as Response, next);
     expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 401 });
