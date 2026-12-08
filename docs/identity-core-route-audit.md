@@ -45,6 +45,7 @@ Audit baseline: `main` after PR #82. This inventory is based on the mounted Expr
 
 - Administrator access now requires both `isAdmin` and `status === "ACTIVE"` at the shared `requireAdmin` guard.
 - OAuth introspection now treats `expiresAt === now` as expired, matching refresh-token expiry semantics.
+- OAuth introspection rechecks current business membership roles against privileged scopes: `business:manage` and `business:members:manage` require OWNER/ADMINISTRATOR; `business:apps:manage` requires OWNER/ADMINISTRATOR/DEVELOPER. A role downgrade therefore invalidates the affected access token immediately.
 - Regression tests cover authorization-code exact redirect binding, expiry, PKCE verifier enforcement, atomic one-time claim, redemption races, inactive users, replay revocation, refresh-token grace/reuse boundaries, refresh expiry boundaries, and internal/partner credential checks.
 - Native session validation remains centralized and includes revocation, idle expiry, absolute expiry, subject ownership and active-account status.
 - Developer native sessions use the canonical native-session validity helper; developer OAuth access remains allowlisted and requires `developer:manage`.
