@@ -1,6 +1,6 @@
 # MAX Auth Identity Core Upgrade
 
-Status: Consolidated implementation branch in progress. Previous native-session and OIDC key-pair hardening is merged; this branch adds multi-key JWKS publication and OIDC contract tests.
+Status: PR #82 is merged. This follow-up branch consolidates additional MAX Auth security regression coverage and two targeted runtime hardenings; external MAX product verification remains a separate requirement.
 
 ## Compatibility and operational invariants
 
@@ -31,6 +31,15 @@ Status: Consolidated implementation branch in progress. Previous native-session 
 7. Maintain a rollback configuration that restores the previous active pair and key ID.
 
 No production key generation, key swap, key removal or deployment is performed by this branch.
+
+## Additional hardening in the follow-up consolidated upgrade
+
+- The shared administrator guard now requires an active account as well as the administrator flag.
+- OAuth introspection rejects access tokens at the exact expiry boundary (`expiresAt <= now`).
+- Added automated authorization-code tests for exact redirect URI binding, expiry, PKCE verifier enforcement, atomic single-use redemption, concurrent claim failure, inactive accounts and replay revocation.
+- Added refresh-token replay tests for the concurrency grace window, stale replay family revocation, and token/idle/absolute expiry boundaries.
+- Added internal service and partner credential middleware tests for valid credentials, mismatches, revoked/expired credentials, inactive partners and infrastructure-error propagation.
+- Added a mounted-router authentication inventory in `docs/identity-core-route-audit.md`.
 
 ## OAuth and session security coverage
 
