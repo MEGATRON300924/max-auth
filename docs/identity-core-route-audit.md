@@ -49,6 +49,7 @@ Audit baseline: `main` after PR #82. This inventory is based on the mounted Expr
 - Regression tests cover authorization-code exact redirect binding, expiry, PKCE verifier enforcement, atomic one-time claim, redemption races, inactive users, replay revocation, refresh-token grace/reuse boundaries, refresh expiry boundaries, and internal/partner credential checks.
 - Native session validation remains centralized and includes revocation, idle expiry, absolute expiry, subject ownership and active-account status.
 - Developer native sessions use the canonical native-session validity helper; developer OAuth access remains allowlisted and requires `developer:manage`.
+- Developer OAuth introspection errors now propagate as infrastructure failures instead of being rewritten as generic invalid-token 401 responses.
 - Internal service and partner credential failures remain distinct from database/infrastructure errors.
 
 ## Important boundaries not proven by route inventory alone
