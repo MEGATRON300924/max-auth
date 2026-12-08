@@ -35,6 +35,8 @@ No production key generation, key swap, key removal or deployment is performed b
 ## Additional hardening in the follow-up consolidated upgrade
 
 - The shared administrator guard now requires an active account as well as the administrator flag.
+- Developer OAuth authentication preserves introspection infrastructure errors instead of misreporting them as invalid credentials.
+- OAuth introspection revalidates current business roles against privileged business scopes so demoted members lose privileged access immediately.
 - OAuth introspection rejects access tokens at the exact expiry boundary (`expiresAt <= now`).
 - Added automated authorization-code tests for exact redirect URI binding, expiry, PKCE verifier enforcement, atomic single-use redemption, concurrent claim failure, inactive accounts and replay revocation.
 - Added refresh-token replay tests for the concurrency grace window, stale replay family revocation, and token/idle/absolute expiry boundaries.
