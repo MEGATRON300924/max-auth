@@ -1,6 +1,6 @@
 # MAX Auth Identity Core Upgrade
 
-Status: PR #82 is merged. This follow-up branch consolidates additional MAX Auth security regression coverage and two targeted runtime hardenings; external MAX product verification remains a separate requirement.
+Status: PR #82 is merged. PR #83 consolidates additional MAX Auth security regression coverage and targeted runtime hardenings. Its current head has passed CI; external MAX product verification remains outstanding.
 
 ## Compatibility and operational invariants
 
@@ -42,6 +42,8 @@ No production key generation, key swap, key removal or deployment is performed b
 - Added refresh-token replay tests for the concurrency grace window, stale replay family revocation, and token/idle/absolute expiry boundaries.
 - Added internal service and partner credential middleware tests for valid credentials, mismatches, revoked/expired credentials, inactive partners and infrastructure-error propagation.
 - Added a mounted-router authentication inventory in `docs/identity-core-route-audit.md`.
+- Added source-level consumer contract checks for MAX Chat, MAX Home Backend, MAX Hotels and MAX Backend in `docs/max-ecosystem-auth-consumer-audit.md`.
+- Added admin-permission, developer OAuth/native-session and OAuth admin client/scope regression tests.
 
 ## OAuth and session security coverage
 
@@ -68,13 +70,13 @@ Required consumer checks:
 - Existing OAuth client IDs and secrets still authenticate.
 - Existing redirect URIs and scopes still pass.
 - Authorization code + PKCE and refresh flows complete without re-registration.
-- Consumers validate ID-token issuer, audience, signature and nonce.
+- Consumers validate ID-token issuer, audience, signature and nonce. MAX Hotels currently omits a nonce in its authorization request; this remains a consumer-side follow-up.
 - Consumers correctly refresh JWKS when an unknown `kid` appears and tolerate overlapping keys.
 - Logout/revocation and account status changes propagate as expected.
 
 ## Rollout and rollback
 
-- Run the full CI workflow (TypeScript build, Jest suite and lint).
+- CI run #48123318633 passed on PR #83 head `f4acbd5338989bb471babaee9ee80a4d3ec0b946`: TypeScript build, 145 Jest tests, critical-dependency audit threshold and production high-risk audit threshold all passed. The audit still reports 30 moderate findings in the full dependency tree and 3 moderate findings in production dependencies; these are below the configured CI failure thresholds. The workflow does not currently run ESLint, so lint is not claimed as verified.
 - Verify discovery and JWKS from the deployed staging URL before production.
 - Monitor authentication failures, invalid-token reasons, refresh conflicts, OIDC signature failures and JWKS fetch errors using request IDs and safe reason codes. Never log tokens or key material.
 - Deploy additively and retain the previous application release/configuration for rollback.
