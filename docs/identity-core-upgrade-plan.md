@@ -1,95 +1,70 @@
 # MAX Auth Identity Core Upgrade
 
-Status: Native-session hardening is merged; route and OAuth lifecycle audits are documented; OIDC key lifecycle review is in progress.
-Base: `main`
+Status: Consolidated implementation branch in progress. Previous native-session and OIDC key-pair hardening is merged; this branch adds multi-key JWKS publication and OIDC contract tests.
 
-## Non-negotiable compatibility requirements
+## Compatibility and operational invariants
 
-- Preserve existing OAuth client IDs, client secrets, redirect URIs, consent records, and registered clients.
-- Preserve current authorization-code + PKCE and refresh-token grant contracts.
-- Preserve native MAX Auth session JWTs and opaque OAuth access tokens as distinct credential types.
-- Do not accept every credential type on every route. Each route must declare its accepted credential type and required scopes.
-- Do not rotate production signing secrets, mass-revoke tokens, force sign-outs, or run destructive migrations as part of this upgrade.
-- Maintain backward verification support for already-issued credentials during any signing-key transition.
-- Deploy additively, validate with first-party and third-party client tests, then retire legacy behavior only after measured adoption.
+- Preserve existing OAuth client IDs, secrets, redirect URIs, scopes, consent records, endpoint paths and token contracts.
+- Keep native MAX session JWTs, opaque OAuth access/refresh tokens, OIDC ID tokens, internal service credentials and partner credentials distinct.
+- Keep RS256 as the OIDC ID-token signing algorithm and keep the currently configured active private key and `OIDC_KEY_ID` as the signing identity.
+- Do not rotate production signing keys, issuer, key ID, revoke sessions/tokens, apply destructive migrations, or deploy production as part of this branch.
+- Add retiring public keys to JWKS only when explicitly configured. The active private key remains the only signing key.
 
-## Confirmed existing implementation
+## Implemented in the consolidated branch
 
-- Native first-party access and refresh tokens are JWTs signed with separate HMAC secrets. The existing algorithm is HS256 and is now explicitly pinned in signing and verification.
-- Native access-token middleware verifies the JWT and then checks the associated database session, idle expiry, absolute expiry, user ownership, revocation state, and active account status through a shared validator.
-- OAuth access tokens are opaque database-backed values and are validated by OAuth introspection.
-- OIDC ID tokens are RS256-signed using `OIDC_PRIVATE_KEY`, with a configured key ID.
-- OIDC discovery and `/.well-known/jwks.json` endpoints already exist and publish the configured RS256 public key.
-- Some protected routes intentionally accept both native session JWTs and opaque OAuth access tokens through dedicated middleware. Other routes are intentionally native-session-only.
-- Internal service credentials and approved partner credentials use separate authentication mechanisms.
+- Adds optional `OIDC_PREVIOUS_PUBLIC_KEYS` JSON configuration for retiring public keys.
+- JWKS publishes the active public key plus configured retiring public keys with unique `kid` values and RSA/RS256 signing metadata.
+- Retiring keys are public verification keys only; no old private key is loaded or used to sign new ID tokens.
+- Rejects malformed JSON, duplicate key IDs, invalid PEM, incomplete RSA JWKs and non-RSA retiring keys. The HTTP JWKS endpoint preserves the existing 503 error contract for invalid/unconfigured key material.
+- Adds JWKS overlap tests, including verifying a signature made by a retiring private key using its published public JWK.
+- Adds discovery metadata contract tests for issuer, existing endpoint URLs, code flow, refresh grant, S256 PKCE and RS256.
+- Existing key-pair validation from PR #81 continues to validate the active configured private/public key pair at startup.
 
-## Completed implementation
+## Rotation operating procedure (capability only; not an approval to rotate)
 
-### Phase 1 — Native JWT verification hardening
+1. Generate and securely store a new RSA key pair outside the application.
+2. Before changing the active key, deploy the new public key as a retiring/verification key only if needed for a staged transition; validate that all relying parties can consume multiple JWKS keys.
+3. Configure the new active private/public pair and a new unique `OIDC_KEY_ID`; keep the former public key in `OIDC_PREVIOUS_PUBLIC_KEYS`.
+4. Verify new ID tokens carry the new `kid`, and that old ID tokens remain verifiable from JWKS.
+5. Retain the former public key for at least the maximum old ID-token lifetime plus relying-party JWKS cache lifetime and clock-skew margin.
+6. Remove the former public key only after the retention window and consumer validation.
+7. Maintain a rollback configuration that restores the previous active pair and key ID.
 
-Merged PR #76:
-- Explicitly pins the existing native JWT algorithm to HS256.
-- Validates required access/refresh claims and expected types.
-- Adds regression tests for unsupported algorithms and malformed claims.
-- Does not change token formats, claims contract, secrets, issuer, audience, lifetimes, or endpoints.
+No production key generation, key swap, key removal or deployment is performed by this branch.
 
-### Phase 2 — Shared native-session validation
+## OAuth and session security coverage
 
-Merged PR #78:
-- Adds a canonical validator for revocation, idle expiry, absolute expiry, subject/session ownership, and active account status.
-- Uses it in native session and developer authentication.
-- Preserves OAuth opaque-token introspection and developer-client/scope restrictions.
+Existing implementation and tests cover native JWT algorithm/claim validation, shared session revocation and idle/absolute expiry, developer/admin session checks, refresh rotation, family revocation, concurrent refresh handling and introspection. The OAuth lifecycle audit records remaining boundary cases for authorization-code one-time redemption, PKCE, redirect URI binding, refresh replay timing, expiry boundaries, inactive clients/accounts and revocation races.
 
-Merged PR #79:
-- Uses the same canonical validator for OAuth admin diagnostics native sessions.
-- Prevents a native-session database lookup failure from falling through to opaque OAuth introspection.
-- Preserves admin client, scope, and permission checks.
+This branch deliberately avoids changing OAuth runtime semantics without targeted test evidence. Authorization-code consumption already uses a conditional database update inside a transaction; PKCE uses S256; redirect URIs are checked against the registered client list and exact stored URI. Any further runtime change must preserve these contracts.
 
-Route audit observations:
-- Native-only routes should continue to use the shared `authenticate` middleware.
-- Profile, connected-account, and religion-preference OAuth paths have dedicated client/scope gates and delegate native JWTs to `authenticate`.
-- Partner credentials are validated separately, including revocation, expiry, approval, active business status, and timing-safe secret comparison.
-- Internal service authentication remains separate from end-user authentication.
-- Subscription plan listing uses optional authentication only for user-aware presentation/pricing; checkout and account actions require authentication.
-- Parental-consent token links are intentionally public, token-validated workflows; account-based approval additionally requires authentication.
-- Remaining route inventory and route-level credential-matrix tests are still required. This is not a claim that every route has been exhaustively verified.
+## Route credential matrix
 
-## Phase 3 — OIDC and key lifecycle (audit findings)
+Credential classes and router-level contracts are recorded in `docs/authentication-route-contract.md`. Route authentication remains explicit:
+- Native session JWT: first-party account/session routes.
+- OAuth opaque access token: registered client APIs through introspection and scope checks.
+- OIDC ID token: relying-party authentication assertion, not an API bearer token.
+- Internal service token: trusted service-to-service endpoints only.
+- Partner client ID/secret: approved partner integrations only.
 
-- Discovery is served at `/.well-known/openid-configuration`; JWKS is served at `/.well-known/jwks.json`.
-- Discovery advertises RS256 ID-token signing, the configured issuer, authorization/token/userinfo/JWKS endpoints, authorization-code and refresh grants, and S256 PKCE.
-- ID tokens are signed with `OIDC_PRIVATE_KEY`, use `OIDC_ISSUER` as issuer, the OAuth client ID as audience, and `OIDC_KEY_ID` as `kid`.
-- JWKS currently publishes exactly one RSA public key using the configured `OIDC_KEY_ID`. There is no multi-key overlap/rotation mechanism in the reviewed implementation.
-- Production startup requires both OIDC key environment variables and an HTTPS issuer, but the reviewed startup validation does not establish that the configured public key matches the private signing key. A mismatch could allow issuance to succeed while external verification fails.
-- `OIDC_ISSUER` and `APP_URL` are independently configurable. Keep issuer metadata and the ID-token `iss` claim identical; endpoint URLs must continue to point to the intended public auth host.
-- Next: add non-destructive key-pair consistency tests, discovery/JWKS contract tests, and a documented multi-key overlap design. Do not change the production key, issuer, key ID, or JWKS shape until existing consumers and rollout requirements are validated.
+No broadening of credential acceptance is permitted. A full end-to-end route test requires exercising each route's own service/database dependencies; this branch does not claim that static route inspection alone proves every route secure.
 
-## Phase 4 — Session and OAuth lifecycle (audit findings)
+## Cross-application compatibility
 
-- OAuth refresh tokens rotate to a new opaque refresh token and access token using a conditional database update inside a transaction.
-- Refresh tokens carry idle and absolute expiry values; refresh checks expiry, active user status, and business membership/connection eligibility when business-scoped.
-- Reuse detection revokes the refresh-token family and associated access tokens when a previously rotated token is presented outside the short concurrency grace window.
-- The current concurrency grace is 5 seconds. A replay inside this window is treated as a concurrent rotation and receives a retryable conflict rather than triggering family revocation. This is a deliberate availability/security trade-off; a future design should consider safe idempotent replay handling before changing it.
-- Revoking a refresh token revokes its refresh family and associated access tokens. Revoking an access token revokes that token for the requesting client.
-- Introspection checks access-token expiry/revocation, active user and client, and business context eligibility. For refresh-family tokens, it also checks for a currently valid family member and advances the family's idle expiry.
-- OAuth introspection endpoint is restricted to internal service authentication; the token endpoint supports authorization-code and refresh-token grants; revocation uses client authentication.
-- Existing tests cover concurrent refresh rotation, successful refresh/introspection, family revocation, and inactive refresh families.
-- Additional tests are still needed for replay just inside/outside the grace boundary, expired idle/absolute limits, inactive clients/accounts, revocation races, and transient database failures.
-- No refresh-token behavior was changed during this audit.
+MAX Auth can validate its own protocol metadata, token and middleware contracts in this repository. End-to-end tests for MAX Chat, MAX Home, MAX Schools/Teachers, MAX Hotels and MAX Backend require those repositories and their test/deployment environments. The required integration matrix is documented; no external product test is reported as passed unless it is actually run against that product.
 
-## Phase 5 — Ecosystem compatibility and rollout
+Required consumer checks:
+- Existing OAuth client IDs and secrets still authenticate.
+- Existing redirect URIs and scopes still pass.
+- Authorization code + PKCE and refresh flows complete without re-registration.
+- Consumers validate ID-token issuer, audience, signature and nonce.
+- Consumers correctly refresh JWKS when an unknown `kid` appears and tolerate overlapping keys.
+- Logout/revocation and account status changes propagate as expected.
 
-- Test MAX Chat, MAX Home, MAX Schools/Teachers, MAX Hotels, MAX Backend, developer integrations, and representative third-party OAuth clients.
-- Validate existing client IDs, secrets, redirect URIs, scopes, and refresh flows without re-registration.
-- Release behind additive compatibility behavior, monitor auth failures and refresh outcomes, and maintain a rollback path.
-- Only remove legacy paths after telemetry and explicit migration evidence show they are unused.
+## Rollout and rollback
 
-## Operational status
-
-- PR #76, #78, and #79 are merged into `main`.
-- PR #80 contains documentation-only route, OAuth lifecycle, and OIDC audit findings; it remains open pending review.
-- No production environment variables changed by these PRs.
-- No signing keys rotated.
-- No sessions or tokens mass-revoked by these PRs.
-- No database migrations applied by these PRs.
-- No production deployment initiated by these PRs.
+- Run the full CI workflow (TypeScript build, Jest suite and lint).
+- Verify discovery and JWKS from the deployed staging URL before production.
+- Monitor authentication failures, invalid-token reasons, refresh conflicts, OIDC signature failures and JWKS fetch errors using request IDs and safe reason codes. Never log tokens or key material.
+- Deploy additively and retain the previous application release/configuration for rollback.
+- No production deployment, schema migration, mass logout, token revocation or key rotation is authorized by this work.
