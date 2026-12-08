@@ -4,7 +4,7 @@ import { prisma } from "../database/prisma";
 
 /**
  * Must be used AFTER `authenticate`.
- * Confirms the authenticated user has isAdmin = true.
+ * Confirms the authenticated user has an active account and administrator access.
  */
 export async function requireAdmin(
   req: Request,
@@ -19,8 +19,8 @@ export async function requireAdmin(
       select: { isAdmin: true, status: true },
     });
 
-    if (!user || !user.isAdmin) {
-      return next(AppError.forbidden("Administrator access required"));
+    if (!user || user.status !== "ACTIVE" || !user.isAdmin) {
+      return next(AppError.forbidden("Active administrator access required"));
     }
     next();
   } catch (err) {

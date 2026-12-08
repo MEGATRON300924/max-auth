@@ -1,6 +1,6 @@
 # MAX Auth Identity Core Upgrade
 
-Status: Consolidated implementation branch in progress. Previous native-session and OIDC key-pair hardening is merged; this branch adds multi-key JWKS publication and OIDC contract tests.
+Status: PR #82 is merged. PR #83 consolidates additional MAX Auth security regression coverage and targeted runtime hardenings. Its current head has passed CI; external MAX product verification remains outstanding.
 
 ## Compatibility and operational invariants
 
@@ -32,6 +32,19 @@ Status: Consolidated implementation branch in progress. Previous native-session 
 
 No production key generation, key swap, key removal or deployment is performed by this branch.
 
+## Additional hardening in the follow-up consolidated upgrade
+
+- The shared administrator guard now requires an active account as well as the administrator flag.
+- Developer OAuth authentication preserves introspection infrastructure errors instead of misreporting them as invalid credentials.
+- OAuth introspection revalidates current business roles against privileged business scopes so demoted members lose privileged access immediately.
+- OAuth introspection rejects access tokens at the exact expiry boundary (`expiresAt <= now`).
+- Added automated authorization-code tests for exact redirect URI binding, expiry, PKCE verifier enforcement, atomic single-use redemption, concurrent claim failure, inactive accounts and replay revocation.
+- Added refresh-token replay tests for the concurrency grace window, stale replay family revocation, and token/idle/absolute expiry boundaries.
+- Added internal service and partner credential middleware tests for valid credentials, mismatches, revoked/expired credentials, inactive partners and infrastructure-error propagation.
+- Added a mounted-router authentication inventory in `docs/identity-core-route-audit.md`.
+- Added source-level consumer contract checks for MAX Chat, MAX Home Backend, MAX Hotels and MAX Backend in `docs/max-ecosystem-auth-consumer-audit.md`.
+- Added admin-permission, developer OAuth/native-session and OAuth admin client/scope regression tests.
+
 ## OAuth and session security coverage
 
 Existing implementation and tests cover native JWT algorithm/claim validation, shared session revocation and idle/absolute expiry, developer/admin session checks, refresh rotation, family revocation, concurrent refresh handling and introspection. The OAuth lifecycle audit records remaining boundary cases for authorization-code one-time redemption, PKCE, redirect URI binding, refresh replay timing, expiry boundaries, inactive clients/accounts and revocation races.
@@ -57,13 +70,13 @@ Required consumer checks:
 - Existing OAuth client IDs and secrets still authenticate.
 - Existing redirect URIs and scopes still pass.
 - Authorization code + PKCE and refresh flows complete without re-registration.
-- Consumers validate ID-token issuer, audience, signature and nonce.
+- Consumers validate ID-token issuer, audience, signature and nonce. MAX Hotels currently omits a nonce in its authorization request; this remains a consumer-side follow-up.
 - Consumers correctly refresh JWKS when an unknown `kid` appears and tolerate overlapping keys.
 - Logout/revocation and account status changes propagate as expected.
 
 ## Rollout and rollback
 
-- Run the full CI workflow (TypeScript build, Jest suite and lint).
+- CI run #48123318633 passed on PR #83 head `f4acbd5338989bb471babaee9ee80a4d3ec0b946`: TypeScript build, 145 Jest tests, critical-dependency audit threshold and production high-risk audit threshold all passed. The audit still reports 30 moderate findings in the full dependency tree and 3 moderate findings in production dependencies; these are below the configured CI failure thresholds. The workflow does not currently run ESLint, so lint is not claimed as verified.
 - Verify discovery and JWKS from the deployed staging URL before production.
 - Monitor authentication failures, invalid-token reasons, refresh conflicts, OIDC signature failures and JWKS fetch errors using request IDs and safe reason codes. Never log tokens or key material.
 - Deploy additively and retain the previous application release/configuration for rollback.
