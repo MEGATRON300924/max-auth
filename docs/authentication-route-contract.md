@@ -54,3 +54,19 @@ This document records observed middleware contracts. It is not permission to bro
 - No client IDs, client secrets, redirect URIs, consent records, scopes, endpoint paths or payload contracts are to be recreated or changed for this audit.
 - Native session JWTs, opaque OAuth access tokens, OIDC ID tokens and service credentials remain distinct.
 - No database migration, signing-key rotation, mass logout or production deployment is included in this audit branch.
+
+
+## Consolidated-upgrade verification status
+
+The router mount inventory is defined in `src/routes/index.ts`; each route module applies its own middleware and some modules mix public callbacks with authenticated handlers. The table above is a credential-contract summary, not a claim that every individual handler has a complete automated authorization test.
+
+The consolidated upgrade must retain these invariants while expanding test coverage:
+- Native session validation includes signature/claim validation plus persisted session revocation, idle expiry, absolute expiry, user ownership and active-account checks.
+- OAuth access tokens are opaque and must be introspected; never treat an OIDC ID token as an API access token.
+- Developer OAuth paths retain the developer client allowlist and `developer:manage` scope.
+- Admin paths retain explicit active-admin and permission checks.
+- Partner credentials retain approval, active-business, expiry, revocation and timing-safe secret checks.
+- Internal service credentials remain separate and must bind the requested user context where the route contract requires it.
+- Public callbacks and one-time token links remain narrowly scoped to their callback/token validation; they must not become generally authenticated APIs.
+
+External consumer verification is tracked separately because MAX Chat, MAX Home, MAX Schools/Teachers, MAX Hotels and MAX Backend are separate repositories. Do not label those checks passed from this repository's CI alone.
