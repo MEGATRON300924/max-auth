@@ -59,6 +59,8 @@ export async function authenticateDeveloper(req: Request, _res: Response, next: 
     req.user = { sub: result.user.id } as AccessTokenPayload;
     return next();
   } catch (err) {
-    return next(err instanceof AppError ? err : AppError.unauthorized("Invalid or expired access token", "INVALID_TOKEN"));
+    // Introspection failures may be database or infrastructure errors. Do not
+    // turn an unavailable identity store into a misleading 401 response.
+    return next(err);
   }
 }
