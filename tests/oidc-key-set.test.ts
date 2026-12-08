@@ -24,7 +24,7 @@ describe("OIDC JWKS key-set contract", () => {
     const retiring = pair();
     const jwks = buildOidcJwks(active.publicKey, "active", JSON.stringify([{ kid: "retiring", pem: retiring.publicKey }]));
     expect(jwks.keys.map((key) => key.kid)).toEqual(["active", "retiring"]);
-    expect(jwks.keys[0].n).toBe((createPublicKey(active.publicKey).export({ format: "jwk" }) as JsonWebKey).n);
+    expect(jwks.keys[0].n).toBe((createPublicKey(active.publicKey).export({ format: "jwk" }) as { n?: string }).n);
     expect(jwks.keys[1].n).toBe((createPublicKey(retiring.publicKey).export({ format: "jwk" }) as JsonWebKey).n);
   });
 
