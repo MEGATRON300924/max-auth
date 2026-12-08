@@ -7,7 +7,7 @@ jest.mock("../src/database/prisma", () => ({
     oAuthClient: { findUnique: jest.fn() },
     oAuthAuthorizationCode: { findUnique: jest.fn(), updateMany: jest.fn() },
     oAuthAccessToken: { create: jest.fn(), updateMany: jest.fn() },
-    oAuthRefreshToken: { create: jest.fn(), updateMany: jest.fn() },
+    oAuthRefreshToken: { findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
     businessAppConnection: { upsert: jest.fn() },
     user: { findUnique: jest.fn() },
     $transaction: jest.fn(),
@@ -18,7 +18,7 @@ const db = prisma as unknown as {
   oAuthClient: { findUnique: jest.Mock };
   oAuthAuthorizationCode: { findUnique: jest.Mock; updateMany: jest.Mock };
   oAuthAccessToken: { create: jest.Mock; updateMany: jest.Mock };
-  oAuthRefreshToken: { create: jest.Mock; updateMany: jest.Mock };
+  oAuthRefreshToken: { findUnique: jest.Mock; create: jest.Mock; updateMany: jest.Mock };
   businessAppConnection: { upsert: jest.Mock };
   user: { findUnique: jest.Mock };
   $transaction: jest.Mock;
