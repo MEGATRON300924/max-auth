@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import path from "path";
+import { assertOidcKeyPairMatches } from "../security/oidcKeyPair";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 function required(name: string, fallback?: string): string { const value = process.env[name] ?? fallback; if (value === undefined || value.trim() === "") throw new Error(`Missing required environment variable: ${name}`); return value; }
@@ -107,6 +108,14 @@ if (env.isProduction) {
   if (Buffer.byteLength(env.JWT_ACCESS_SECRET, "utf8") < 32 || Buffer.byteLength(env.JWT_REFRESH_SECRET, "utf8") < 32 ||
       env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     throw new Error("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct cryptographically strong secrets of at least 32 bytes.");
+  }
+}
+
+if (env.OIDC_PRIVATE_KEY && env.OIDC_PUBLIC_KEY) {
+  try {
+    assertOidcKeyPairMatches(env.OIDC_PRIVATE_KEY, env.OIDC_PUBLIC_KEY);
+  } catch {
+    throw new Error("OIDC_PRIVATE_KEY and OIDC_PUBLIC_KEY must be a matching RSA key pair.");
   }
 }
 
