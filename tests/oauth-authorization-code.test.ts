@@ -100,6 +100,7 @@ describe("OAuth authorization-code exchange contract", () => {
       code: "raw-authorization-code",
       clientId: client.clientId,
       redirectUri: client.redirectUris[0],
+      codeVerifier: validVerifier,
     })).rejects.toMatchObject({ code: "INVALID_GRANT" });
     expect(db.$transaction).not.toHaveBeenCalled();
   });
@@ -175,6 +176,7 @@ describe("OAuth authorization-code exchange contract", () => {
       code: "raw-authorization-code",
       clientId: client.clientId,
       redirectUri: client.redirectUris[0],
+      codeVerifier: validVerifier,
     })).rejects.toMatchObject({ code: "ACCOUNT_INACTIVE" });
     expect(db.$transaction).not.toHaveBeenCalled();
   });
