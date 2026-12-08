@@ -84,3 +84,60 @@ describe("authenticateOAuthAdmin native sessions", () => {
     expect(introspect).not.toHaveBeenCalled();
   });
 });
+
+describe("authenticateOAuthAdmin OAuth sessions", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    verifyToken.mockImplementation(() => { throw new Error("opaque OAuth token"); });
+    introspect.mockResolvedValue({
+      active: true,
+      client_id: "max_client_OHnbfpb_bEfwe1z9",
+      user: { id: "user-1" },
+      scopes: ["openid"],
+    });
+    findUser.mockResolvedValue(adminUser);
+  });
+
+  it("accepts the official MAX Chat OAuth client with openid scope for an active administrator", async () => {
+    const req = request() as Request & { maxAdmin?: { id: string; username: string } };
+    const next = jest.fn();
+    await authenticateOAuthAdmin(req, {} as Response, next);
+    expect(req.maxAdmin).toEqual({ id: "user-1", username: "admin" });
+    expect(next).toHaveBeenCalledWith();
+    expect(findSession).not.toHaveBeenCalled();
+  });
+
+  it("rejects OAuth tokens issued to other clients", async () => {
+    introspect.mockResolvedValue({
+      active: true,
+      client_id: "max_client_untrusted",
+      user: { id: "user-1" },
+      scopes: ["openid"],
+    });
+    const next = jest.fn();
+    await authenticateOAuthAdmin(request(), {} as Response, next);
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 401 });
+    expect(findUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects the official client when openid scope is absent", async () => {
+    introspect.mockResolvedValue({
+      active: true,
+      client_id: "max_client_OHnbfpb_bEfwe1z9",
+      user: { id: "user-1" },
+      scopes: ["profile"],
+    });
+    const next = jest.fn();
+    await authenticateOAuthAdmin(request(), {} as Response, next);
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 401 });
+    expect(findUser).not.toHaveBeenCalled();
+  });
+
+  it("preserves OAuth introspection infrastructure errors", async () => {
+    const databaseError = new Error("database unavailable");
+    introspect.mockRejectedValue(databaseError);
+    const next = jest.fn();
+    await authenticateOAuthAdmin(request(), {} as Response, next);
+    expect(next).toHaveBeenCalledWith(databaseError);
+  });
+});
