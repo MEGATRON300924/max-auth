@@ -101,7 +101,8 @@ describe("MAX partner credential authentication", () => {
     await authenticatePartner(req, {} as Response, next);
     expect(req.partner).toMatchObject({
       applicationId: "application-1",
-      businessId: "business-1",
+      businessId: "business-record-1",
+      businessKey: "biz_test",
       scopes: ["hosting.servers.read"],
     });
     expect(partnerDb.update).toHaveBeenCalledWith({
