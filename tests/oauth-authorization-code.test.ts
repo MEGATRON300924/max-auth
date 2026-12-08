@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { prisma } from "../src/database/prisma";
 import { oauthService } from "../src/services/oauth.service";
 import { hashToken } from "../src/security/tokens";
@@ -42,6 +43,8 @@ const activeUser = {
   status: "ACTIVE",
 };
 const future = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+const validVerifier = "a".repeat(43);
+const validChallenge = createHash("sha256").update(validVerifier).digest("base64url");
 
 function codeRecord(overrides: Record<string, unknown> = {}) {
   return {
@@ -51,8 +54,8 @@ function codeRecord(overrides: Record<string, unknown> = {}) {
     redirectUri: client.redirectUris[0],
     businessId: null,
     scopes: ["profile"],
-    codeChallenge: null,
-    codeChallengeMethod: null,
+    codeChallenge: validChallenge,
+    codeChallengeMethod: "S256",
     nonce: null,
     usedAt: null,
     expiresAt: future(5),
@@ -138,6 +141,7 @@ describe("OAuth authorization-code exchange contract", () => {
       code: "raw-authorization-code",
       clientId: client.clientId,
       redirectUri: client.redirectUris[0],
+      codeVerifier: validVerifier,
     });
 
     expect(result.access_token).toBeTruthy();
