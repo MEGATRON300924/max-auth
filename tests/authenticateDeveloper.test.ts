@@ -19,7 +19,7 @@ const officialClientId = "max_client_llITDlGy6a2tSJBX";
 
 function request(token = "opaque-oauth-token") {
   return {
-    header: (name: string) => name.toLowerCase() === "authorization" ? `Bearer ${token}` : undefined,
+    headers: { authorization: `Bearer ${token}` },
   } as unknown as Request;
 }
 
