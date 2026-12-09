@@ -28,6 +28,8 @@ The server trims and lowercases the email, validates its format and length, and 
 
 ### New subscription (HTTP 201)
 
+A new opt-in is saved and triggers a confirmation email through the existing MAX Auth Resend mail service. The email confirms that the address joined the waitlist and explains that launch updates will be sent there. It does not create a MAX Auth account. If the mail provider is temporarily unavailable, the subscription remains successful and the delivery failure is logged; the API does not roll back a valid signup.
+
 ```json
 {
   "success": true,
@@ -38,12 +40,14 @@ The server trims and lowercases the email, validates its format and length, and 
     "source": "MAX AI Ecosystem Waitlist",
     "status": "active",
     "subscribedAt": "2026-12-09T18:00:00.000Z",
-    "message": "You’re on the MAX AI Ecosystem waitlist."
+    "message": "You’re on the MAX AI Ecosystem waitlist. A confirmation email has been sent to your inbox."
   }
 }
 ```
 
 ### Already active (HTTP 200)
+
+Active duplicate submissions do not trigger another confirmation email.
 
 ```json
 {
@@ -57,7 +61,7 @@ The server trims and lowercases the email, validates its format and length, and 
 }
 ```
 
-Submitting an address that previously unsubscribed is treated as a new explicit opt-in: the record becomes active again and its subscription date is refreshed.
+Submitting an address that previously unsubscribed is treated as a new explicit opt-in: the record becomes active again, its subscription date is refreshed, and a new confirmation email is sent.
 
 ### Errors
 
@@ -82,7 +86,7 @@ The GET link displays a confirmation page; the user must submit its POST form to
 
 ## Broadcast and dashboard
 
-The existing authenticated Broadcast Centre accepts `audience: "NEWSLETTER"`. This audience targets only active newsletter records, sends email only (no in-app account notification), stores a separate recipient row per broadcast/subscriber, and records email delivery results. Unique constraints prevent duplicate recipient rows for the same broadcast. The admin Broadcast Centre sends an idempotency key with each submission; retrying the same request returns the existing broadcast and does not send it again. Existing `ALL` and `SELECTED` authenticated-user audiences remain separate.
+The existing authenticated Broadcast Centre accepts `audience: "NEWSLETTER"`. This audience targets only active newsletter records, sends email only (no in-app account notifications), stores a separate recipient row per broadcast/subscriber, and records email delivery results. Unique constraints prevent duplicate recipient rows for the same broadcast. The admin Broadcast Centre sends an idempotency key with each submission; retrying the same request returns the existing broadcast and does not send it again.
 
 The admin-only subscriber list is `GET /api/v1/admin/newsletter/subscribers?page=1&limit=25&search=&status=ACTIVE`; status may be `ACTIVE` or `UNSUBSCRIBED`. It returns total, active, and unsubscribed counts plus paginated email, user type, source, status, and subscription date.
 
@@ -97,6 +101,4 @@ No new environment variables are introduced. The existing MAX Auth deployment mu
 - `RESEND_API_KEY`
 - `MAIL_FROM`
 
-The public registration request itself does not need an API key or any administrative credential. Confirmation emails on initial signup are intentionally not sent; the existing Resend infrastructure is used for Broadcast email delivery.
-
-**Release gate:** this contract becomes available in production only after the backend PR is merged, the newsletter database migration is applied, and the MAX Auth Render service has deployed the merged commit. Do not point the public waitlist form at this endpoint before those steps are complete.
+The public registration request itself does not need an API key or any administrative credential. Confirmation and Broadcast emails use the existing Resend configuration.
