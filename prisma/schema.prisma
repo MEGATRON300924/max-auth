@@ -880,6 +880,7 @@ model AdminBroadcastRecipient {
   readAt                DateTime? @map("read_at")
   emailSentAt           DateTime? @map("email_sent_at")
   emailError            String?  @map("email_error") @db.VarChar(1000)
+  unsubscribeTokenHash  String?  @unique @map("unsubscribe_token_hash") @db.VarChar(64)
   createdAt             DateTime @default(now()) @map("created_at")
   @@unique([broadcastId, userId])
   @@unique([broadcastId, newsletterSubscriberId])
