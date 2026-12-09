@@ -172,18 +172,22 @@ export const adminManagementController = {
         });
         let emailSent = 0;
         let emailFailed = 0;
+        let recipientCount = 0;
         for (const subscriber of subscribers) {
+          const currentSubscriber = await prisma.newsletterSubscriber.findFirst({ where: { id: subscriber.id, status: "ACTIVE" }, select: { id: true, email: true } });
+          if (!currentSubscriber) continue;
           const token = randomBytes(32).toString("hex");
           const tokenHash = createHash("sha256").update(token).digest("hex");
           const recipient = await prisma.adminBroadcastRecipient.create({
-            data: { broadcastId: broadcast.id, newsletterSubscriberId: subscriber.id, unsubscribeTokenHash: tokenHash },
+            data: { broadcastId: broadcast.id, newsletterSubscriberId: currentSubscriber.id, unsubscribeTokenHash: tokenHash },
             select: { id: true, emailSentAt: true },
           });
+          recipientCount++;
           if (recipient.emailSentAt) continue;
           const unsubscribeUrl = `${env.APP_URL.replace(/\/$/, "")}/api/v1/newsletter/unsubscribe?token=${token}`;
           try {
             await mailService.send({
-              to: subscriber.email,
+              to: currentSubscriber.email,
               subject: title,
               text: `${body}\n\nYou are receiving this because you joined the MAX AI Ecosystem waitlist. To unsubscribe, visit: ${unsubscribeUrl}`,
             });
@@ -195,8 +199,8 @@ export const adminManagementController = {
             emailFailed++;
           }
         }
-        await auditService.record("ADMIN_ACTION", { userId: authorId, metadata: { action: "ADMIN_BROADCAST_SENT", broadcastId: broadcast.id, audience, recipientCount: subscribers.length, emailSent, emailFailed } });
-        return ok(res, { broadcast: { ...broadcast, recipientCount: subscribers.length, emailSent, emailFailed, inAppNotifications: 0 } });
+        await auditService.record("ADMIN_ACTION", { userId: authorId, metadata: { action: "ADMIN_BROADCAST_SENT", broadcastId: broadcast.id, audience, recipientCount, emailSent, emailFailed } });
+        return ok(res, { broadcast: { ...broadcast, recipientCount, emailSent, emailFailed, inAppNotifications: 0 } });
       }
 
       let users;
