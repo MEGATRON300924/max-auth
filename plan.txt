@@ -347,3 +347,14 @@ MAX AUTH INTEGRATION AUDIT — 2026-11-12
 - MAX Chat PR #85: https://github.com/MEGATRON300924/max-chat/pull/85. Routes the paid-plan popover's Manage subscription action to `https://api.max-ai.name.ng/subscriptions`; signed-out Explore plans and the sidebar plans link remain unchanged.
 - None of these three PRs has been merged or deployed to production. Merge backend PR #62 first, then frontend PR #45, then MAX Chat PR #85. After deployment, test cancellation only against a test subscription or with explicit approval before any live cancellation.
 - Pending: verify the Vercel preview and current top-bar text report. The user's last description of the remaining top-bar text was cut off, so request the exact text or a screenshot before changing that element.
+
+
+## MAX AI Ecosystem Newsletter / Waitlist integration — 2026-12-09
+- Added an isolated `newsletter_subscribers` data model; waitlist emails are not MAX Auth users and have no password, session, OAuth identity, or plan.
+- Added public `POST /api/v1/newsletter/subscribers` with strict email/type/source validation, normalization, duplicate handling, exact MAX AI website Origin guard, honeypot, and a 5-per-15-minute IP rate limit.
+- Added hashed, per-broadcast unsubscribe tokens. GET displays a confirmation page; POST performs the opt-out. Newsletter broadcasts query only ACTIVE subscribers.
+- Extended Broadcast Centre audience with NEWSLETTER. Newsletter recipients are persisted separately from account recipients and receive email only, not in-app account notifications. Database uniqueness prevents duplicate subscriber recipient rows per broadcast.
+- Added admin-only paginated subscriber directory with total/active/unsubscribed counts, search, status, source, and subscription date.
+- Added contract documentation and controller tests for registration, duplicate submissions, and unsubscribe.
+- Production API host in the existing frontend API configuration is `https://auth.max-ai.name.ng`; the production endpoint contract is documented in docs/NEWSLETTER-WAITLIST.md.
+- Status: implementation is on feature branch and awaiting CI/PR review. Migration has NOT been applied to production, PR is NOT merged, Render deployment and live HTTP/database tests are NOT complete. Do not direct the public waitlist form to the endpoint until the backend migration and deployment are complete.

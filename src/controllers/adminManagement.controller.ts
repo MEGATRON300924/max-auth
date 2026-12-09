@@ -4,7 +4,9 @@ import { AppError } from "../utils/AppError";
 import { ok } from "../utils/response";
 import { mailService } from "../services/mail.service";
 import { auditService } from "../services/audit.service";
+import { env } from "../config/env";
 import type { AdminPermission } from "../middleware/requireAdminPermission";
+import { createHash, randomBytes } from "crypto";
 
 const PERMISSIONS: AdminPermission[] = [
   "user_management", "admin_management", "organisation_review", "beta_management",
@@ -120,13 +122,87 @@ export const adminManagementController = {
     } catch (error) { next(error); }
   },
 
+  async listNewsletterSubscribers(req: Request, res: Response, next: NextFunction) {
+    try {
+      const page = Math.max(1, Number.parseInt(String(req.query.page || "1"), 10) || 1);
+      const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || "25"), 10) || 25));
+      const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 255) : "";
+      const status = req.query.status === "ACTIVE" || req.query.status === "UNSUBSCRIBED" ? req.query.status : undefined;
+      const where = { ...(status ? { status } : {}), ...(search ? { email: { contains: search, mode: "insensitive" as const } } : {}) };
+      const [subscribers, total, active, unsubscribed] = await Promise.all([
+        prisma.newsletterSubscriber.findMany({ where, orderBy: { subscribedAt: "desc" }, skip: (page - 1) * limit, take: limit, select: { id: true, email: true, userType: true, source: true, status: true, subscribedAt: true, unsubscribedAt: true } }),
+        prisma.newsletterSubscriber.count({ where }),
+        prisma.newsletterSubscriber.count({ where: { status: "ACTIVE" } }),
+        prisma.newsletterSubscriber.count({ where: { status: "UNSUBSCRIBED" } }),
+      ]);
+      return ok(res, { subscribers, stats: { total: active + unsubscribed, active, unsubscribed }, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    } catch (error) { next(error); }
+  },
+
   async createBroadcast(req: Request, res: Response, next: NextFunction) {
     try {
       const authorId = req.user!.sub;
       const title = String(req.body.title || "").trim();
       const body = String(req.body.body || "").trim();
-      const audience = req.body.audience === "ALL" ? "ALL" : "SELECTED";
+      const audience = req.body.audience === "ALL" ? "ALL" : req.body.audience === "NEWSLETTER" ? "NEWSLETTER" : "SELECTED";
+      const idempotencyKey = typeof req.body.idempotencyKey === "string" ? req.body.idempotencyKey : null;
+      if (idempotencyKey) {
+        const previous = await prisma.adminBroadcast.findUnique({
+          where: { idempotencyKey },
+          include: { recipients: { select: { emailSentAt: true, emailError: true } }, _count: { select: { recipients: true } } },
+        });
+        if (previous) {
+          if (previous.title !== title || previous.body !== body || previous.audience !== audience) {
+            throw AppError.conflict("This broadcast request key was already used for a different announcement", "BROADCAST_IDEMPOTENCY_CONFLICT");
+          }
+          return ok(res, { broadcast: { id: previous.id, title: previous.title, createdAt: previous.createdAt, recipientCount: previous._count.recipients, emailSent: previous.recipients.filter(item => item.emailSentAt).length, emailFailed: previous.recipients.filter(item => item.emailError).length, alreadyProcessed: true } });
+        }
+      }
       if (title.length < 3 || title.length > 180 || !body || body.length > 12000) throw AppError.badRequest("Provide a title (3–180 characters) and message (up to 12,000 characters)");
+      if (audience === "NEWSLETTER") {
+        const subscribers = await prisma.newsletterSubscriber.findMany({
+          where: { status: "ACTIVE" },
+          select: { id: true, email: true },
+          orderBy: { subscribedAt: "asc" },
+        });
+        if (!subscribers.length) throw AppError.badRequest("There are no active Newsletter subscribers");
+        const broadcast = await prisma.adminBroadcast.create({
+          data: { title, body, audience, authorId, ...(idempotencyKey ? { idempotencyKey } : {}) },
+          select: { id: true, title: true, createdAt: true },
+        });
+        let emailSent = 0;
+        let emailFailed = 0;
+        let recipientCount = 0;
+        for (const subscriber of subscribers) {
+          const currentSubscriber = await prisma.newsletterSubscriber.findFirst({ where: { id: subscriber.id, status: "ACTIVE" }, select: { id: true, email: true } });
+          if (!currentSubscriber) continue;
+          const token = randomBytes(32).toString("hex");
+          const tokenHash = createHash("sha256").update(token).digest("hex");
+          const recipient = await prisma.adminBroadcastRecipient.create({
+            data: { broadcastId: broadcast.id, newsletterSubscriberId: currentSubscriber.id, unsubscribeTokenHash: tokenHash },
+            select: { id: true, emailSentAt: true },
+          });
+          recipientCount++;
+          if (recipient.emailSentAt) continue;
+          const unsubscribeUrl = `${env.APP_URL.replace(/\/$/, "")}/api/v1/newsletter/unsubscribe?token=${token}`;
+          try {
+            await mailService.send({
+              to: currentSubscriber.email,
+              subject: title,
+              text: `${body}\n\nYou are receiving this because you joined the MAX AI Ecosystem waitlist. To unsubscribe, visit: ${unsubscribeUrl}`,
+            });
+            await prisma.adminBroadcastRecipient.update({ where: { id: recipient.id }, data: { emailSentAt: new Date(), emailError: null } });
+            emailSent++;
+          } catch (error) {
+            const message = error instanceof Error ? error.message.slice(0, 900) : "Email delivery failed";
+            await prisma.adminBroadcastRecipient.update({ where: { id: recipient.id }, data: { emailError: message } });
+            emailFailed++;
+          }
+        }
+        await auditService.record("ADMIN_ACTION", { userId: authorId, metadata: { action: "ADMIN_BROADCAST_SENT", broadcastId: broadcast.id, audience, recipientCount, emailSent, emailFailed } });
+        return ok(res, { broadcast: { ...broadcast, recipientCount, emailSent, emailFailed, inAppNotifications: 0 } });
+      }
+
       let users;
       if (audience === "ALL") {
         users = await prisma.user.findMany({ where: { status: "ACTIVE" }, select: { id: true, username: true, email: true, displayName: true } });
@@ -140,7 +216,7 @@ export const adminManagementController = {
       }
       if (!users.length) throw AppError.badRequest("There are no eligible recipients");
       const broadcast = await prisma.adminBroadcast.create({
-        data: { title, body, audience, authorId, recipients: { create: users.map(user => ({ userId: user.id })) } },
+        data: { title, body, audience, authorId, ...(idempotencyKey ? { idempotencyKey } : {}), recipients: { create: users.map(user => ({ userId: user.id })) } },
         select: { id: true, title: true, createdAt: true },
       });
       let emailSent = 0;
