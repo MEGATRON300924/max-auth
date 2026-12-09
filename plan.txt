@@ -358,3 +358,11 @@ MAX AUTH INTEGRATION AUDIT — 2026-11-12
 - Added contract documentation and controller tests for registration, duplicate submissions, and unsubscribe.
 - Production API host in the existing frontend API configuration is `https://auth.max-ai.name.ng`; the production endpoint contract is documented in docs/NEWSLETTER-WAITLIST.md.
 - Status: implementation is on feature branch and awaiting CI/PR review. Migration has NOT been applied to production, PR is NOT merged, Render deployment and live HTTP/database tests are NOT complete. Do not direct the public waitlist form to the endpoint until the backend migration and deployment are complete.
+
+ 
+## MAX AI waitlist confirmation email — 2026-12-09
+- Added automatic confirmation email delivery after a new waitlist opt-in or explicit resubscription, using the existing MAX Auth `mailService` and Resend configuration. No new environment variables or MAX Auth account are required.
+- The email confirms the subscription, explains that launch announcements will be sent to that address, and links to the MAX AI website.
+- Active duplicate submissions do not send repeated confirmation emails. A previously unsubscribed address that explicitly opts in again receives a fresh confirmation.
+- Email delivery errors are logged but do not undo a successful database subscription; the API response confirms signup and notes the confirmation email.
+- Pending CI, PR review/merge, Render deployment and end-to-end delivery verification. Do not claim production email delivery until a real mailbox test is completed.
