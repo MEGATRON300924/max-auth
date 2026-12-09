@@ -95,3 +95,15 @@ export const refreshRateLimiter = rateLimit({
     },
   },
 });
+
+/** Public waitlist endpoint: tightly limit registrations per client IP. */
+export const newsletterRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: "NEWSLETTER_RATE_LIMITED", message: "Too many waitlist submissions. Please try again later." },
+  },
+});
