@@ -2,6 +2,8 @@ import { createHash } from "crypto";
 import { Request, Response, NextFunction } from "express";
 import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
+import { mailService } from "../services/mail.service";
+import { logger } from "../utils/logger";
 
 const SOURCE = "MAX AI Ecosystem Waitlist";
 
@@ -12,6 +14,40 @@ function originGuard(req: Request, res: Response, next: NextFunction) {
   }
   res.setHeader("Vary", "Origin");
   return next();
+}
+
+function confirmationEmail(email: string) {
+  const subject = "You’re on the MAX AI Ecosystem waitlist";
+  const text = [
+    "Thanks for joining the MAX AI Ecosystem waitlist.",
+    "",
+    "Your email address has been added successfully. We’ll send you an email when the MAX AI Ecosystem is released, along with important launch updates.",
+    "",
+    "You don’t need to create a MAX Auth account to join the waitlist. You can create one when the ecosystem is available if you choose.",
+    "",
+    "Thanks,",
+    "The MAX AI Team",
+    "The Tron Forge Limited",
+    "https://max-ai.name.ng",
+  ].join("\n");
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${subject}</title></head>
+<body style="margin:0;background:#f5f7fa;font-family:Arial,Helvetica,sans-serif;color:#171717">
+  <div style="max-width:600px;margin:40px auto;padding:0 16px">
+    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:32px">
+      <p style="margin:0 0 24px;font-size:13px;font-weight:700;letter-spacing:.08em;color:#2563eb">MAX AI ECOSYSTEM</p>
+      <h1 style="margin:0 0 16px;font-size:26px;line-height:1.25">You’re on the waitlist.</h1>
+      <p style="font-size:16px;line-height:1.65">Thanks for joining the MAX AI Ecosystem waitlist. Your email address has been added successfully.</p>
+      <p style="font-size:16px;line-height:1.65">We’ll email you when the MAX AI Ecosystem is released, along with important launch updates.</p>
+      <p style="font-size:14px;line-height:1.65;color:#525252">You don’t need a MAX Auth account to join the waitlist. You can create one when the ecosystem is available if you choose.</p>
+      <p style="margin:28px 0 0;font-size:14px;line-height:1.6">Thanks,<br><strong>The MAX AI Team</strong><br>The Tron Forge Limited</p>
+      <p style="margin:24px 0 0"><a href="https://max-ai.name.ng" style="color:#2563eb;text-decoration:none">max-ai.name.ng</a></p>
+    </div>
+  </div>
+</body>
+</html>`;
+  return { to: email, subject, text, html };
 }
 
 export const newsletterController = {
@@ -32,16 +68,25 @@ export const newsletterController = {
         ? await (async () => {
             await prisma.adminBroadcastRecipient.updateMany({ where: { newsletterSubscriberId: existing.id }, data: { unsubscribeTokenHash: null } });
             return prisma.newsletterSubscriber.update({
-            where: { id: existing.id },
-            data: { status: "ACTIVE", source: SOURCE, userType: "Newsletter", subscribedAt: new Date(), unsubscribedAt: null },
-            select: { id: true, status: true, subscribedAt: true },
-          });
+              where: { id: existing.id },
+              data: { status: "ACTIVE", source: SOURCE, userType: "Newsletter", subscribedAt: new Date(), unsubscribedAt: null },
+              select: { id: true, status: true, subscribedAt: true },
+            });
           })()
         : await prisma.newsletterSubscriber.create({
             data: { email, userType: "Newsletter", source: SOURCE, status: "ACTIVE" },
             select: { id: true, status: true, subscribedAt: true },
           });
-      return ok(res, { subscribed: true, duplicate: false, userType: "Newsletter", source: SOURCE, status: subscriber.status.toLowerCase(), subscribedAt: subscriber.subscribedAt, message: "You’re on the MAX AI Ecosystem waitlist." }, 201);
+
+      // Send only for a new opt-in or an explicit resubscription, never for active duplicates.
+      try {
+        await mailService.send(confirmationEmail(email));
+      } catch (emailError) {
+        // Registration remains successful if the mail provider is temporarily unavailable.
+        logger.error("MAX AI waitlist confirmation email failed", { email, error: emailError instanceof Error ? emailError.message : "Unknown email delivery error" });
+      }
+
+      return ok(res, { subscribed: true, duplicate: false, userType: "Newsletter", source: SOURCE, status: subscriber.status.toLowerCase(), subscribedAt: subscriber.subscribedAt, message: "You’re on the MAX AI Ecosystem waitlist. A confirmation email has been sent to your inbox." }, 201);
     } catch (error) {
       const candidate = error as { code?: string };
       if (candidate?.code === "P2002") {
