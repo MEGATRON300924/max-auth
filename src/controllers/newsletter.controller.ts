@@ -9,7 +9,7 @@ const SOURCE = "MAX AI Ecosystem Waitlist";
 
 function originGuard(req: Request, res: Response, next: NextFunction) {
   const origin = req.get("origin");
-  if (origin && origin !== "https://max-ai.name.ng") {
+  if (origin && !["https://max-ai.name.ng", "https://www.max-ai.name.ng"].includes(origin)) {
     return res.status(403).json({ success: false, error: { code: "ORIGIN_NOT_ALLOWED", message: "This website is not allowed to register newsletter subscribers." } });
   }
   res.setHeader("Vary", "Origin");
