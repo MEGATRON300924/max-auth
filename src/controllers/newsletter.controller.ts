@@ -79,14 +79,16 @@ export const newsletterController = {
           });
 
       // Send only for a new opt-in or an explicit resubscription, never for active duplicates.
+      let confirmationEmailSent = true;
       try {
         await mailService.send(confirmationEmail(email));
       } catch (emailError) {
+        confirmationEmailSent = false;
         // Registration remains successful if the mail provider is temporarily unavailable.
-        logger.error("MAX AI waitlist confirmation email failed", { email, error: emailError instanceof Error ? emailError.message : "Unknown email delivery error" });
+        logger.error("MAX AI waitlist confirmation email failed", { error: emailError instanceof Error ? emailError.message : "Unknown email delivery error" });
       }
 
-      return ok(res, { subscribed: true, duplicate: false, userType: "Newsletter", source: SOURCE, status: subscriber.status.toLowerCase(), subscribedAt: subscriber.subscribedAt, message: "You’re on the MAX AI Ecosystem waitlist. A confirmation email has been sent to your inbox." }, 201);
+      return ok(res, { subscribed: true, duplicate: false, userType: "Newsletter", source: SOURCE, status: subscriber.status.toLowerCase(), subscribedAt: subscriber.subscribedAt, message: confirmationEmailSent ? "You’re on the MAX AI Ecosystem waitlist. A confirmation email has been sent to your inbox." : "You’re on the MAX AI Ecosystem waitlist, but we couldn’t send the confirmation email right now." }, 201);
     } catch (error) {
       const candidate = error as { code?: string };
       if (candidate?.code === "P2002") {
