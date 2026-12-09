@@ -67,7 +67,7 @@ describe("MAX AI newsletter registration", () => {
     const token = "a".repeat(64);
     const tokenHash = createHash("sha256").update(token).digest("hex");
     db.adminBroadcastRecipient.findUnique.mockResolvedValue({ newsletterSubscriber: { id: "subscriber-1", status: "ACTIVE" } });
-    const req = { query: { token }, body: {} } as unknown as Request;
+    const req = { method: "POST", query: {}, body: { token } } as unknown as Request;
     const res = responseMock();
 
     await newsletterController.unsubscribe(req, res, jest.fn());
