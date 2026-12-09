@@ -145,6 +145,19 @@ export const adminManagementController = {
       const title = String(req.body.title || "").trim();
       const body = String(req.body.body || "").trim();
       const audience = req.body.audience === "ALL" ? "ALL" : req.body.audience === "NEWSLETTER" ? "NEWSLETTER" : "SELECTED";
+      const idempotencyKey = typeof req.body.idempotencyKey === "string" ? req.body.idempotencyKey : null;
+      if (idempotencyKey) {
+        const previous = await prisma.adminBroadcast.findUnique({
+          where: { idempotencyKey },
+          include: { recipients: { select: { emailSentAt: true, emailError: true } }, _count: { select: { recipients: true } } },
+        });
+        if (previous) {
+          if (previous.title !== title || previous.body !== body || previous.audience !== audience) {
+            throw AppError.conflict("This broadcast request key was already used for a different announcement", "BROADCAST_IDEMPOTENCY_CONFLICT");
+          }
+          return ok(res, { broadcast: { id: previous.id, title: previous.title, createdAt: previous.createdAt, recipientCount: previous._count.recipients, emailSent: previous.recipients.filter(item => item.emailSentAt).length, emailFailed: previous.recipients.filter(item => item.emailError).length, alreadyProcessed: true } });
+        }
+      }
       if (title.length < 3 || title.length > 180 || !body || body.length > 12000) throw AppError.badRequest("Provide a title (3–180 characters) and message (up to 12,000 characters)");
       if (audience === "NEWSLETTER") {
         const subscribers = await prisma.newsletterSubscriber.findMany({
@@ -154,7 +167,7 @@ export const adminManagementController = {
         });
         if (!subscribers.length) throw AppError.badRequest("There are no active Newsletter subscribers");
         const broadcast = await prisma.adminBroadcast.create({
-          data: { title, body, audience, authorId },
+          data: { title, body, audience, authorId, ...(idempotencyKey ? { idempotencyKey } : {}) },
           select: { id: true, title: true, createdAt: true },
         });
         let emailSent = 0;
@@ -199,7 +212,7 @@ export const adminManagementController = {
       }
       if (!users.length) throw AppError.badRequest("There are no eligible recipients");
       const broadcast = await prisma.adminBroadcast.create({
-        data: { title, body, audience, authorId, recipients: { create: users.map(user => ({ userId: user.id })) } },
+        data: { title, body, audience, authorId, ...(idempotencyKey ? { idempotencyKey } : {}), recipients: { create: users.map(user => ({ userId: user.id })) } },
         select: { id: true, title: true, createdAt: true },
       });
       let emailSent = 0;
