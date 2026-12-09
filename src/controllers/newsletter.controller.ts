@@ -4,6 +4,7 @@ import { prisma } from "../database/prisma";
 import { ok } from "../utils/response";
 
 const SOURCE = "MAX AI Ecosystem Waitlist";
+
 function originGuard(req: Request, res: Response, next: NextFunction) {
   const origin = req.get("origin");
   if (origin && origin !== "https://max-ai.name.ng") {
@@ -58,8 +59,11 @@ export const newsletterController = {
         where: { unsubscribeTokenHash: tokenHash },
         include: { newsletterSubscriber: { select: { id: true, status: true } } },
       });
-      if (!delivery?.newsletterSubscriber) {
+      if (!delivery?.newsletterSubscriber || delivery.newsletterSubscriber.status !== "ACTIVE") {
         return res.status(200).type("html").send("<!doctype html><title>Unsubscribe</title><h1>This link has expired or the address is already unsubscribed.</h1>");
+      }
+      if (req.method === "GET") {
+        return res.status(200).type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe</title><body style="font-family:system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#171717"><h1>Unsubscribe from MAX AI updates?</h1><p>Confirm below to stop receiving MAX AI Ecosystem announcements at this email address.</p><form method="post" action="/api/v1/newsletter/unsubscribe"><input type="hidden" name="token" value="${token}"><button style="border:0;border-radius:8px;background:#171717;color:white;padding:12px 18px;font:inherit;cursor:pointer" type="submit">Unsubscribe</button></form></body></html>`);
       }
       await prisma.newsletterSubscriber.updateMany({
         where: { id: delivery.newsletterSubscriber.id, status: "ACTIVE" },
@@ -67,4 +71,5 @@ export const newsletterController = {
       });
       return res.status(200).type("html").send("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Unsubscribed</title><body style=\"font-family:system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#171717\"><h1>You’re unsubscribed.</h1><p>This email address will no longer receive MAX AI Ecosystem newsletter announcements.</p></body></html>");
     } catch (error) { next(error); }
+  },
 };
