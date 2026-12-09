@@ -37,6 +37,31 @@ function responseMock() {
 describe("MAX AI newsletter registration", () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it("allows both canonical MAX AI website origins through the newsletter origin guard", () => {
+    for (const origin of ["https://max-ai.name.ng", "https://www.max-ai.name.ng"]) {
+      const req = { get: jest.fn().mockReturnValue(origin) } as unknown as Request;
+      const res = responseMock();
+      const next = jest.fn();
+
+      newsletterController.originGuard(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
+      expect(res.setHeader).toHaveBeenCalledWith("Vary", "Origin");
+    }
+  });
+
+  it("rejects unrelated origins from newsletter registration", () => {
+    const req = { get: jest.fn().mockReturnValue("https://example.com") } as unknown as Request;
+    const res = responseMock();
+    const next = jest.fn();
+
+    newsletterController.originGuard(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it("normalizes email and creates a separate Newsletter record", async () => {
     db.newsletterSubscriber.findUnique.mockResolvedValue(null);
     db.newsletterSubscriber.create.mockResolvedValue({ id: "subscriber-1", status: "ACTIVE", subscribedAt: new Date("2026-12-09T18:00:00Z") });
