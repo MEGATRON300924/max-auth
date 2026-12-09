@@ -4,6 +4,7 @@ import { AppError } from "../utils/AppError";
 import { ok } from "../utils/response";
 import { mailService } from "../services/mail.service";
 import { auditService } from "../services/audit.service";
+import { env } from "../config/env";
 import type { AdminPermission } from "../middleware/requireAdminPermission";
 import { createHash, randomBytes } from "crypto";
 
@@ -166,7 +167,7 @@ export const adminManagementController = {
             select: { id: true, emailSentAt: true },
           });
           if (recipient.emailSentAt) continue;
-          const unsubscribeUrl = `https://auth.max-ai.name.ng/api/v1/newsletter/unsubscribe?token=${token}`;
+          const unsubscribeUrl = `${env.APP_URL.replace(/\\/$/, "")}/api/v1/newsletter/unsubscribe?token=${token}`;
           try {
             await mailService.send({
               to: subscriber.email,
