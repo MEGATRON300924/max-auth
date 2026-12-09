@@ -48,3 +48,8 @@ BEGIN
   END IF;
 END
 $$;
+
+ALTER TABLE public.admin_broadcasts
+  ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS admin_broadcasts_idempotency_key_key
+  ON public.admin_broadcasts(idempotency_key);
