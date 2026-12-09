@@ -34,5 +34,4 @@ ALTER TABLE public.admin_broadcast_recipients
 ALTER TABLE public.admin_broadcast_recipients
   ADD COLUMN IF NOT EXISTS unsubscribe_token_hash VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS admin_broadcast_recipients_unsubscribe_token_hash_key
-  ON public.admin_broadcast_recipients(unsubscribe_token_hash)
-  WHERE unsubscribe_token_hash IS NOT NULL;
+  ON public.admin_broadcast_recipients(unsubscribe_token_hash);
