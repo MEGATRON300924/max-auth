@@ -25,7 +25,8 @@ router.get("/administrators", canManageAdmins, adminManagementController.listAdm
 router.post("/administrators", canManageAdmins, validate(z.object({ body: z.object({ username: z.string().trim().min(3).max(32).regex(/^[a-zA-Z0-9_.]+$/), role: z.string().trim().min(2).max(40).optional(), permissions: z.array(z.string()).max(7).optional(), fullAccess: z.boolean().optional() }) })), adminManagementController.grantAdministrator);
 router.patch("/administrators/:userId", canManageAdmins, validate(z.object({ body: z.object({ role: z.string().trim().min(2).max(40).optional(), permissions: z.array(z.string()).max(7).optional(), fullAccess: z.boolean().optional(), revoke: z.boolean().optional() }) })), adminManagementController.updateAdministrator);
 router.get("/broadcasts", canBroadcast, adminManagementController.listBroadcasts);
-router.post("/broadcasts", canBroadcast, validate(z.object({ body: z.object({ title: z.string().trim().min(3).max(180), body: z.string().trim().min(1).max(12000), audience: z.enum(["ALL", "SELECTED"]), usernames: z.array(z.string().trim().min(3).max(32)).max(500).optional() }) })), adminManagementController.createBroadcast);
+router.get("/newsletter/subscribers", canBroadcast, adminManagementController.listNewsletterSubscribers);
+router.post("/broadcasts", canBroadcast, validate(z.object({ body: z.object({ title: z.string().trim().min(3).max(180), body: z.string().trim().min(1).max(12000), audience: z.enum(["ALL", "SELECTED", "NEWSLETTER"]), usernames: z.array(z.string().trim().min(3).max(32)).max(500).optional() }) })), adminManagementController.createBroadcast);
 
 /**
  * @openapi
