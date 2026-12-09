@@ -35,3 +35,16 @@ ALTER TABLE public.admin_broadcast_recipients
   ADD COLUMN IF NOT EXISTS unsubscribe_token_hash VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS admin_broadcast_recipients_unsubscribe_token_hash_key
   ON public.admin_broadcast_recipients(unsubscribe_token_hash);
+
+-- The new address table is never available to public Supabase Data API roles.
+ALTER TABLE public.newsletter_subscribers ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON TABLE public.newsletter_subscribers FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON TABLE public.newsletter_subscribers FROM authenticated';
+  END IF;
+END
+$$;
