@@ -82,7 +82,7 @@ The GET link displays a confirmation page; the user must submit its POST form to
 
 ## Broadcast and dashboard
 
-The existing authenticated Broadcast Centre accepts `audience: "NEWSLETTER"`. This audience targets only active newsletter records, sends email only (no in-app account notification), stores a separate recipient row per broadcast/subscriber, and records email delivery results. Unique constraints prevent duplicate recipient rows for the same broadcast. Existing `ALL` and `SELECTED` authenticated-user audiences remain separate.
+The existing authenticated Broadcast Centre accepts `audience: "NEWSLETTER"`. This audience targets only active newsletter records, sends email only (no in-app account notification), stores a separate recipient row per broadcast/subscriber, and records email delivery results. Unique constraints prevent duplicate recipient rows for the same broadcast. The admin Broadcast Centre sends an idempotency key with each submission; retrying the same request returns the existing broadcast and does not send it again. Existing `ALL` and `SELECTED` authenticated-user audiences remain separate.
 
 The admin-only subscriber list is `GET /api/v1/admin/newsletter/subscribers?page=1&limit=25&search=&status=ACTIVE`; status may be `ACTIVE` or `UNSUBSCRIBED`. It returns total, active, and unsubscribed counts plus paginated email, user type, source, status, and subscription date.
 
