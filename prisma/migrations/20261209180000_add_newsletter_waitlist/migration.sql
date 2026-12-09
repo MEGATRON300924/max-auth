@@ -30,3 +30,9 @@ ALTER TABLE public.admin_broadcast_recipients
   ADD CONSTRAINT admin_broadcast_recipients_exactly_one_target_check
   CHECK ((user_id IS NOT NULL AND newsletter_subscriber_id IS NULL)
       OR (user_id IS NULL AND newsletter_subscriber_id IS NOT NULL));
+
+ALTER TABLE public.admin_broadcast_recipients
+  ADD COLUMN IF NOT EXISTS unsubscribe_token_hash VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS admin_broadcast_recipients_unsubscribe_token_hash_key
+  ON public.admin_broadcast_recipients(unsubscribe_token_hash)
+  WHERE unsubscribe_token_hash IS NOT NULL;
