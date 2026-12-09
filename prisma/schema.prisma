@@ -845,6 +845,7 @@ model AdminBroadcast {
   title       String   @db.VarChar(180)
   body        String   @db.VarChar(12000)
   audience    String   @db.VarChar(20)
+  idempotencyKey String? @unique @map("idempotency_key") @db.VarChar(64)
   authorId    String   @map("author_id") @db.Uuid
   author      User     @relation("AdminBroadcastAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   createdAt   DateTime @default(now()) @map("created_at")
