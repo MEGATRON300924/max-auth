@@ -2,6 +2,9 @@ import { createHash } from "crypto";
 import { Request, Response } from "express";
 import { prisma } from "../src/database/prisma";
 import { newsletterController } from "../src/controllers/newsletter.controller";
+import { mailService } from "../src/services/mail.service";
+
+jest.mock("../src/services/mail.service", () => ({ mailService: { send: jest.fn().mockResolvedValue(undefined) } }));
 
 jest.mock("../src/database/prisma", () => ({
   prisma: {
@@ -46,6 +49,7 @@ describe("MAX AI newsletter registration", () => {
     expect(db.newsletterSubscriber.create).toHaveBeenCalledWith(expect.objectContaining({
       data: { email: "person@example.com", userType: "Newsletter", source: "MAX AI Ecosystem Waitlist", status: "ACTIVE" },
     }));
+    expect(mailService.send).toHaveBeenCalledWith(expect.objectContaining({ to: "person@example.com", subject: "You’re on the MAX AI Ecosystem waitlist", text: expect.stringContaining("Thanks for joining the MAX AI Ecosystem waitlist."), html: expect.stringContaining("You’re on the waitlist.") }));
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
     expect(next).not.toHaveBeenCalled();
@@ -59,8 +63,24 @@ describe("MAX AI newsletter registration", () => {
     await newsletterController.subscribe(req, res, jest.fn());
 
     expect(db.newsletterSubscriber.create).not.toHaveBeenCalled();
+    expect(mailService.send).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ duplicate: true }) }));
+  });
+
+  it("keeps a successful subscription if confirmation email delivery fails", async () => {
+    db.newsletterSubscriber.findUnique.mockResolvedValue(null);
+    db.newsletterSubscriber.create.mockResolvedValue({ id: "subscriber-2", status: "ACTIVE", subscribedAt: new Date("2026-12-09T18:00:00Z") });
+    (mailService.send as jest.Mock).mockRejectedValueOnce(new Error("Resend unavailable"));
+    const req = { body: { email: "person@example.com", userType: "Newsletter", source: "MAX AI Ecosystem Waitlist" } } as Request;
+    const res = responseMock();
+    const next = jest.fn();
+
+    await newsletterController.subscribe(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ subscribed: true }) }));
+    expect(next).not.toHaveBeenCalled();
   });
 
   it("unsubscribes only the newsletter recipient linked to a valid delivery token", async () => {
