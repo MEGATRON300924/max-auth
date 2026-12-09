@@ -180,7 +180,7 @@ export const adminManagementController = {
             select: { id: true, emailSentAt: true },
           });
           if (recipient.emailSentAt) continue;
-          const unsubscribeUrl = `${env.APP_URL.replace(/\\/$/, "")}/api/v1/newsletter/unsubscribe?token=${token}`;
+          const unsubscribeUrl = `${env.APP_URL.replace(/\/$/, "")}/api/v1/newsletter/unsubscribe?token=${token}`;
           try {
             await mailService.send({
               to: subscriber.email,
