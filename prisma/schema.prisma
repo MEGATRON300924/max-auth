@@ -188,6 +188,7 @@ model User {
   twoFactor           TwoFactorAuth?
   recoveryCodes       RecoveryCode[]
   passkeys            Passkey[]
+  webAuthnChallenges  WebAuthnChallenge[]
   connectedAccounts   ConnectedAccount[]
   oauthIntegrationStates OAuthIntegrationState[]
   aiProfile           AIProfile?
@@ -1028,4 +1029,19 @@ model PartnerAccountLink {
   @@index([applicationId, userId, revokedAt])
   @@index([userId, revokedAt])
   @@map("partner_account_links")
+}
+
+
+model WebAuthnChallenge {
+  id        String   @id @default(uuid()) @db.Uuid
+  challenge String   @unique @db.VarChar(512)
+  userId    String?  @db.Uuid @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String   @db.VarChar(32)
+  expiresAt DateTime @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("webauthn_challenges")
 }
