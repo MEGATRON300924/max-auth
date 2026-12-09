@@ -29,11 +29,14 @@ export const newsletterController = {
         return ok(res, { subscribed: true, duplicate: true, status: "already_subscribed", message: "This email is already on the MAX AI Ecosystem waitlist." }, 200);
       }
       const subscriber = existing
-        ? await prisma.newsletterSubscriber.update({
+        ? await (async () => {
+            await prisma.adminBroadcastRecipient.updateMany({ where: { newsletterSubscriberId: existing.id }, data: { unsubscribeTokenHash: null } });
+            return prisma.newsletterSubscriber.update({
             where: { id: existing.id },
             data: { status: "ACTIVE", source: SOURCE, userType: "Newsletter", subscribedAt: new Date(), unsubscribedAt: null },
             select: { id: true, status: true, subscribedAt: true },
-          })
+          });
+          })()
         : await prisma.newsletterSubscriber.create({
             data: { email, userType: "Newsletter", source: SOURCE, status: "ACTIVE" },
             select: { id: true, status: true, subscribedAt: true },
