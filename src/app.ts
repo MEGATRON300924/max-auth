@@ -33,7 +33,10 @@ export function createApp() {
 
   app.set("trust proxy", 1);
   app.use(helmet({ contentSecurityPolicy: env.isProduction ? undefined : false, crossOriginResourcePolicy: { policy: "same-site" } }));
-  app.use(cors({ origin: allowedOrigins, credentials: true, methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization", "x-csrf-token", "x-client-id", "x-request-id"] }));
+  app.use(cors((req, callback) => {
+    const isNewsletterRegistration = req.path === "/api/v1/newsletter/subscribers";
+    callback(null, { origin: isNewsletterRegistration ? ["https://max-ai.name.ng"] : allowedOrigins, credentials: true, methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization", "x-csrf-token", "x-client-id", "x-request-id"] });
+  }));
   app.use(express.json({ limit: "1mb", verify: (req, _res, buffer) => { (req as Request).rawBody = Buffer.from(buffer); } }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
   app.use(cookieParser());
