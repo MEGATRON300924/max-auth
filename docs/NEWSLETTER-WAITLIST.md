@@ -78,7 +78,7 @@ Each newsletter broadcast recipient gets a unique, cryptographically random unsu
 
 `GET https://auth.max-ai.name.ng/api/v1/newsletter/unsubscribe?token=<token>`
 
-The endpoint returns a simple confirmation page and marks the newsletter record `UNSUBSCRIBED`. Future Newsletter broadcasts query only `status = ACTIVE`; unsubscribed addresses are excluded. No authenticated account is required.
+The GET link displays a confirmation page; the user must submit its POST form to mark the record `UNSUBSCRIBED`. This avoids email security scanners unsubscribing recipients merely by opening links. Future Newsletter broadcasts query only `status = ACTIVE`; unsubscribed addresses are excluded. No authenticated account is required.
 
 ## Broadcast and dashboard
 
