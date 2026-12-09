@@ -1,13 +1,9 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash } from "crypto";
 import { Request, Response, NextFunction } from "express";
 import { prisma } from "../database/prisma";
-import { env } from "../config/env";
 import { ok } from "../utils/response";
 
 const SOURCE = "MAX AI Ecosystem Waitlist";
-const unsubscribeToken = (subscriberId: string) =>
-  createHmac("sha256", env.CSRF_SECRET).update(`max-newsletter-unsubscribe:${subscriberId}`).digest("hex");
-
 function originGuard(req: Request, res: Response, next: NextFunction) {
   const origin = req.get("origin");
   if (origin && origin !== "https://max-ai.name.ng") {
@@ -57,24 +53,18 @@ export const newsletterController = {
       if (!/^[a-f0-9]{64}$/i.test(token)) {
         return res.status(400).type("html").send("<!doctype html><title>Invalid link</title><h1>This unsubscribe link is invalid.</h1>");
       }
-      const subscribers = await prisma.newsletterSubscriber.findMany({
-        where: { status: "ACTIVE" },
-        select: { id: true },
-        take: 10000,
+      const tokenHash = createHash("sha256").update(token).digest("hex");
+      const delivery = await prisma.adminBroadcastRecipient.findUnique({
+        where: { unsubscribeTokenHash: tokenHash },
+        include: { newsletterSubscriber: { select: { id: true, status: true } } },
       });
-      const match = subscribers.find((subscriber) => {
-        const expected = Buffer.from(unsubscribeToken(subscriber.id), "hex");
-        const supplied = Buffer.from(token, "hex");
-        return expected.length === supplied.length && timingSafeEqual(expected, supplied);
-      });
-      if (!match) {
+      if (!delivery?.newsletterSubscriber) {
         return res.status(200).type("html").send("<!doctype html><title>Unsubscribe</title><h1>This link has expired or the address is already unsubscribed.</h1>");
       }
       await prisma.newsletterSubscriber.updateMany({
-        where: { id: match.id, status: "ACTIVE" },
+        where: { id: delivery.newsletterSubscriber.id, status: "ACTIVE" },
         data: { status: "UNSUBSCRIBED", unsubscribedAt: new Date() },
       });
       return res.status(200).type("html").send("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Unsubscribed</title><body style=\"font-family:system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#171717\"><h1>You’re unsubscribed.</h1><p>This email address will no longer receive MAX AI Ecosystem newsletter announcements.</p></body></html>");
     } catch (error) { next(error); }
-  },
 };
