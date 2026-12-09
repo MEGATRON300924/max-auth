@@ -35,7 +35,7 @@ export function createApp() {
   app.use(helmet({ contentSecurityPolicy: env.isProduction ? undefined : false, crossOriginResourcePolicy: { policy: "same-site" } }));
   app.use(cors((req, callback) => {
     const isNewsletterRegistration = req.path === "/api/v1/newsletter/subscribers";
-    callback(null, { origin: isNewsletterRegistration ? ["https://max-ai.name.ng"] : allowedOrigins, credentials: true, methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization", "x-csrf-token", "x-client-id", "x-request-id"] });
+    callback(null, { origin: isNewsletterRegistration ? ["https://max-ai.name.ng", "https://www.max-ai.name.ng"] : allowedOrigins, credentials: true, methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization", "x-csrf-token", "x-client-id", "x-request-id"] });
   }));
   app.use(express.json({ limit: "1mb", verify: (req, _res, buffer) => { (req as Request).rawBody = Buffer.from(buffer); } }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
