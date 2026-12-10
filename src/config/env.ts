@@ -81,6 +81,12 @@ export const env = {
   get isProduction() { return this.NODE_ENV === "production"; },
 };
 
+// Max Code monthly allowances must remain positive bounded integers.
+if (![env.MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE, env.MAX_CODE_ADDON_MONTHLY_ALLOWANCE, env.MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE]
+  .every((value) => Number.isInteger(value) && value > 0 && value <= 1000000)) {
+  throw new Error("Max Code monthly allowance settings must be positive whole numbers no greater than 1,000,000.");
+}
+
 if (![env.SESSION_IDLE_TIMEOUT_DAYS, env.SESSION_ABSOLUTE_TIMEOUT_DAYS].every((value) => Number.isInteger(value) && value > 0)) {
   throw new Error("Session idle and absolute lifetime settings must be positive whole numbers of days.");
 }
