@@ -165,6 +165,11 @@ model User {
   passwordHash       String
   avatarUrl          String?
   country            String?            @db.VarChar(2)
+  pricingCountry     String?            @map("pricing_country") @db.VarChar(2)
+  countryChangedAt   DateTime?           @map("country_changed_at")
+  regionalPricingEligibleAt DateTime?    @map("regional_pricing_eligible_at")
+  countryChangeAllowedAt DateTime?       @map("country_change_allowed_at")
+  regionChangeEmails RegionChangeEmail[]
   language           String?            @db.VarChar(10)
   timezone           String?            @db.VarChar(64)
   subscriptionTier   SubscriptionTier   @default(FREE)
@@ -1067,4 +1072,20 @@ model PartnerAccountLink {
   @@index([applicationId, userId, revokedAt])
   @@index([userId, revokedAt])
   @@map("partner_account_links")
+}
+
+
+model RegionChangeEmail {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  previousCountry String? @map("previous_country") @db.VarChar(2)
+  newCountry  String   @map("new_country") @db.VarChar(2)
+  status      String   @default("PENDING") @db.VarChar(16)
+  sentAt      DateTime? @map("sent_at")
+  lastError   String?  @map("last_error") @db.VarChar(1000)
+  createdAt   DateTime @default(now()) @map("created_at")
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("region_change_emails")
 }
