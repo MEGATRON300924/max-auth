@@ -37,6 +37,7 @@ const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/tasks",
   "https://www.googleapis.com/auth/contacts.readonly",
+  "https://www.googleapis.com/auth/contacts",
   "https://www.googleapis.com/auth/youtube.readonly",
 ];
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -601,12 +602,39 @@ export const connectedAccountsService = {
     return { status: "deleted" as const };
   },
 
-  async listGoogleContacts(userId: string, pageSize = 100) {
-    const params = new URLSearchParams({
-      pageSize: String(Math.min(Math.max(pageSize, 1), 1000)),
-      personFields: "names,emailAddresses,phoneNumbers,organizations",
-    });
+  async listGoogleContacts(userId: string, pageSize = 100, pageToken?: string) {
+    const params = new URLSearchParams({ pageSize: String(Math.min(Math.max(pageSize, 1), 1000)), personFields: "names,emailAddresses,phoneNumbers,organizations" });
+    if (pageToken) params.set("pageToken", pageToken);
     return this.googleApiRequest(userId, "https://people.googleapis.com", "/v1/people/me/connections?" + params.toString(), ["https://www.googleapis.com/auth/contacts.readonly"]);
+  },
+  async searchGoogleContacts(userId: string, query: string, pageSize = 30) {
+    const normalizedQuery = query.trim().slice(0, 200);
+    if (!normalizedQuery) throw AppError.badRequest("A Google Contacts search query is required", "GOOGLE_CONTACTS_QUERY_REQUIRED");
+    const params = new URLSearchParams({ query: normalizedQuery, pageSize: String(Math.min(Math.max(pageSize, 1), 30)), readMask: "names,emailAddresses,phoneNumbers,organizations" });
+    return this.googleApiRequest(userId, "https://people.googleapis.com", "/v1/people:searchContacts?" + params.toString(), ["https://www.googleapis.com/auth/contacts.readonly"]);
+  },
+  async getGoogleContact(userId: string, resourceName: string) {
+    if (!resourceName.trim() || !/^people\/[A-Za-z0-9_-]+$/.test(resourceName)) throw AppError.badRequest("A valid Google contact resource name is required", "GOOGLE_CONTACT_RESOURCE_REQUIRED");
+    const params = new URLSearchParams({ personFields: "names,emailAddresses,phoneNumbers,organizations,metadata" });
+    return this.googleApiRequest(userId, "https://people.googleapis.com", "/v1/" + encodeURIComponent(resourceName) + "?" + params.toString(), ["https://www.googleapis.com/auth/contacts.readonly"]);
+  },
+  async createGoogleContact(userId: string, person: Record<string, unknown>) {
+    const params = new URLSearchParams({ personFields: "names,emailAddresses,phoneNumbers,organizations" });
+    return this.googleApiRequest(userId, "https://people.googleapis.com", "/v1/people:createContact?" + params.toString(), ["https://www.googleapis.com/auth/contacts"], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(person) });
+  },
+  async updateGoogleContact(userId: string, resourceName: string, person: Record<string, unknown>, updatePersonFields: string) {
+    if (!resourceName.trim() || !/^people\/[A-Za-z0-9_-]+$/.test(resourceName)) throw AppError.badRequest("A valid Google contact resource name is required", "GOOGLE_CONTACT_RESOURCE_REQUIRED");
+    if (!person.etag || typeof person.etag !== "string") throw AppError.badRequest("The latest contact etag is required to update a Google Contact", "GOOGLE_CONTACT_ETAG_REQUIRED");
+    const allowed = new Set(["names", "emailAddresses", "phoneNumbers", "organizations", "addresses", "birthdays", "biographies", "urls", "userDefined"]);
+    const fields = updatePersonFields.split(",").map(field => field.trim()).filter(field => allowed.has(field));
+    if (!fields.length) throw AppError.badRequest("Choose at least one supported contact field to update", "GOOGLE_CONTACT_FIELDS_REQUIRED");
+    const params = new URLSearchParams({ updatePersonFields: fields.join(","), personFields: "names,emailAddresses,phoneNumbers,organizations,metadata" });
+    return this.googleApiRequest(userId, "https://people.googleapis.com", "/v1/" + encodeURIComponent(resourceName) + ":updateContact?" + params.toString(), ["https://www.googleapis.com/auth/contacts"], { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(person) });
+  },
+  async deleteGoogleContact(userId: string, resourceName: string) {
+    if (!resourceName.trim() || !/^people\/[A-Za-z0-9_-]+$/.test(resourceName)) throw AppError.badRequest("A valid Google contact resource name is required", "GOOGLE_CONTACT_RESOURCE_REQUIRED");
+    await this.googleApiRequest(userId, "https://people.googleapis.com", "/v1/" + encodeURIComponent(resourceName) + ":deleteContact", ["https://www.googleapis.com/auth/contacts"]);
+    return { status: "deleted" as const };
   },
 
   async listGoogleYouTubeChannels(userId: string) {
