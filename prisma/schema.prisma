@@ -176,6 +176,7 @@ model User {
   deletedAt DateTime?
   subscriptions       Subscription[]
   adminPlanGrants     AdminPlanGrant[]
+  simulatorAccountsCreated SimulatorAccount[] @relation("SimulatorAccountCreator")
   familySharesOwned   MaxHomeFamilyShare[] @relation("MaxHomeFamilyShareOwner")
   familySharesReceived MaxHomeFamilyShare[] @relation("MaxHomeFamilyShareMember")
   billingPayments     BillingPayment[]
