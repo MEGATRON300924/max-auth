@@ -4,7 +4,7 @@ const { mfaService } = require("../dist/services/mfa.service");
 async function main() {
   const result = await mfaService.migrateEncryptionKey();
   process.stdout.write(
-    `MFA encryption migration complete: scanned=${result.scanned}, migrated=${result.migrated}\n`,
+    `MFA encryption migration complete: scanned=${result.scanned}, migrated=${result.migrated}, remainingLegacy=${result.remainingLegacy}\n`,
   );
 }
 
