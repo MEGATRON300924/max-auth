@@ -16,8 +16,8 @@ export const profileController = {
   async updateProfile(req: Request, res: Response, next: NextFunction) {
     try {
       const ctx = getRequestContext(req);
-      const user = await userService.updateProfile(req.user!.sub, req.body, ctx);
-      return ok(res, { user: sanitizeUser(user) });
+      const result = await userService.updateProfile(req.user!.sub, req.body, ctx);
+      return ok(res, { user: sanitizeUser(result.user), regionChange: result.regionChange });
     } catch (err) {
       next(err);
     }
