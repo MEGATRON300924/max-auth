@@ -56,7 +56,7 @@ describe("MFA encryption key migration", () => {
     expect(result).toEqual({ scanned: 2, migrated: 1 });
     expect(twoFactorAuth.updateMany).toHaveBeenCalledTimes(1);
     const update = twoFactorAuth.updateMany.mock.calls[0][0];
-    expect(update.where).toEqual({ userId: "user-legacy" });
+    expect(update.where).toEqual({ userId: "user-legacy", secretEncrypted: legacy });
     expect(decryptV2(update.data.secretEncrypted)).toBe("JBSWY3DPEHPK3PXP");
   });
 });
