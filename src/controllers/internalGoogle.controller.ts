@@ -65,6 +65,11 @@ export const internalGoogleController = {
     catch (err) { next(err); }
   },
 
+  async createDoc(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, { document: await connectedAccountsService.createGoogleDoc(req.params.userId, String(req.body?.title || "")) }, 201); }
+    catch (err) { next(err); }
+  },
+
   async doc(req: Request, res: Response, next: NextFunction) {
     try { return ok(res, { document: await connectedAccountsService.getGoogleDoc(req.params.userId, req.params.documentId) }); }
     catch (err) { next(err); }

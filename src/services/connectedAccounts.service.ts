@@ -33,6 +33,7 @@ const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/documents",
   "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/tasks",
   "https://www.googleapis.com/auth/contacts.readonly",
@@ -483,14 +484,25 @@ export const connectedAccountsService = {
     return { status: "deleted" as const };
   },
 
+  async createGoogleDoc(userId: string, title: string) {
+    const normalizedTitle = title.trim().slice(0, 200);
+    if (!normalizedTitle) throw AppError.badRequest("Google Docs document title is required", "GOOGLE_DOC_TITLE_REQUIRED");
+    return this.googleApiRequest(userId, "https://docs.googleapis.com/v1", "/documents", ["https://www.googleapis.com/auth/documents"], {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: normalizedTitle }),
+    });
+  },
+
   async getGoogleDoc(userId: string, documentId: string) {
     if (!documentId.trim()) throw AppError.badRequest("Google Docs document ID is required", "GOOGLE_DOC_ID_REQUIRED");
-    return this.googleApiRequest(userId, "https://docs.googleapis.com/v1", "/documents/" + encodeURIComponent(documentId), ["https://www.googleapis.com/auth/drive"]);
+    return this.googleApiRequest(userId, "https://docs.googleapis.com/v1", "/documents/" + encodeURIComponent(documentId), ["https://www.googleapis.com/auth/documents"]);
   },
 
   async updateGoogleDoc(userId: string, documentId: string, requests: unknown[]) {
     if (!documentId.trim()) throw AppError.badRequest("Google Docs document ID is required", "GOOGLE_DOC_ID_REQUIRED");
-    return this.googleApiRequest(userId, "https://docs.googleapis.com/v1", "/documents/" + encodeURIComponent(documentId) + ":batchUpdate", ["https://www.googleapis.com/auth/drive"], {
+    if (!Array.isArray(requests) || requests.length < 1 || requests.length > 1000) throw AppError.badRequest("Google Docs update requires between 1 and 1000 requests", "GOOGLE_DOC_REQUESTS_INVALID");
+    return this.googleApiRequest(userId, "https://docs.googleapis.com/v1", "/documents/" + encodeURIComponent(documentId) + ":batchUpdate", ["https://www.googleapis.com/auth/documents"], {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ requests }),

@@ -311,6 +311,7 @@ router.post("/users/:userId/google/drive/files", internalGoogleController.create
 router.patch("/users/:userId/google/drive/files/:fileId", internalGoogleController.updateDriveFile);
 router.delete("/users/:userId/google/drive/files/:fileId", internalGoogleController.deleteDriveFile);
 
+router.post("/users/:userId/google/docs", internalGoogleController.createDoc);
 router.get("/users/:userId/google/docs/:documentId", internalGoogleController.doc);
 router.post("/users/:userId/google/docs/:documentId/batchUpdate", internalGoogleController.updateDoc);
 
