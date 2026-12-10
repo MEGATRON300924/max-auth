@@ -21,21 +21,27 @@ export async function authenticateAdminSession(
   }
 
   const token = header.slice("Bearer ".length).trim();
+  let nativePayload;
 
-  // Keep the native MAX Auth session path unchanged.
   try {
-    const payload = verifyAccessToken(token);
-    const session = await sessionRepository.findById(payload.sessionId);
-    if (!isNativeSessionValid(session, payload.sub)) {
-      return next(AppError.unauthorized("Session is no longer valid", "SESSION_REVOKED"));
+    nativePayload = verifyAccessToken(token);
+  } catch {
+    nativePayload = null;
+  }
+
+  // Keep native MAX Auth JWT sessions on their existing validation path.
+  if (nativePayload) {
+    try {
+      const session = await sessionRepository.findById(nativePayload.sessionId);
+      if (!isNativeSessionValid(session, nativePayload.sub)) {
+        return next(AppError.unauthorized("Session is no longer valid", "SESSION_REVOKED"));
+      }
+      void sessionRepository.touchActivity(session!.id, session!.absoluteExpiresAt).catch(() => undefined);
+      req.user = nativePayload;
+      return next();
+    } catch (error) {
+      return next(error);
     }
-    void sessionRepository.touchActivity(session!.id, session!.absoluteExpiresAt).catch(() => undefined);
-    req.user = payload;
-    return next();
-  } catch (error) {
-    // A valid native JWT with a revoked/missing session must not be accepted
-    // through the OAuth fallback.
-    if (error instanceof AppError) return next(error);
   }
 
   // MAX Chat uses opaque OAuth access tokens, which cannot be decoded as JWTs.
