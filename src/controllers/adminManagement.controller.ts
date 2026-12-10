@@ -138,6 +138,17 @@ export const adminManagementController = {
     } catch (error) { next(error); }
   },
 
+  async getSimulatorAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      const account = await prisma.simulatorAccount.findFirst({
+        where: { id: req.params.simulatorId, deletedAt: null },
+        select: { id: true, username: true, fullName: true, displayName: true, planTier: true, configuration: true, expiresAt: true, createdAt: true, updatedAt: true },
+      });
+      if (!account) throw AppError.notFound("Simulator account not found");
+      return ok(res, { account });
+    } catch (error) { next(error); }
+  },
+
   async createSimulatorAccount(req: Request, res: Response, next: NextFunction) {
     try {
       const username = String(req.body.username || "").trim().toLowerCase();
@@ -165,7 +176,7 @@ export const adminManagementController = {
     try {
       const current = await prisma.simulatorAccount.findFirst({ where: { id: req.params.simulatorId, deletedAt: null } });
       if (!current) throw AppError.notFound("Simulator account not found");
-      const data: Record<string, unknown> = {};
+      const data: any = {};
       if (req.body.fullName !== undefined) {
         const value = String(req.body.fullName).trim();
         if (!value || value.length > 128) throw AppError.badRequest("Full name is invalid");
