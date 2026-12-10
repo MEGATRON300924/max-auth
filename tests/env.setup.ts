@@ -10,6 +10,8 @@ process.env.JWT_ACCESS_SECRET =
   process.env.JWT_ACCESS_SECRET || "test_access_secret_test_access_secret";
 process.env.JWT_REFRESH_SECRET =
   process.env.JWT_REFRESH_SECRET || "test_refresh_secret_test_refresh_secret";
+process.env.MFA_ENCRYPTION_KEY =
+  process.env.MFA_ENCRYPTION_KEY || "test_mfa_encryption_secret_distinct_from_refresh";
 process.env.CSRF_SECRET = process.env.CSRF_SECRET || "test_csrf_secret_test_csrf_secret";
 
 process.env.PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || "test_paystack_secret_key_for_signature_tests";
