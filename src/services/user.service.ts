@@ -29,6 +29,7 @@ export const userService = {
 
     let user;
     let regionChangeEmailId: string | null = null;
+    let regionChange: { changed: boolean; previousCountry: string | null; country: string; regionalPricingEligibleAt: Date | null; countryChangeAllowedAt: Date | null } | null = null;
     const requestedCountry = data.country?.toUpperCase();
     const countryChanged = Boolean(requestedCountry && requestedCountry !== existing.country);
 
@@ -62,6 +63,7 @@ export const userService = {
       });
       user = result.updated;
       regionChangeEmailId = result.emailId;
+      regionChange = { changed: true, previousCountry: existing.country, country: requestedCountry, regionalPricingEligibleAt: eligibleAt, countryChangeAllowedAt: allowedAt };
     } else {
       user = await userRepository.update(userId, {
         ...data,
@@ -94,7 +96,7 @@ export const userService = {
       metadata: data,
     });
 
-    return user;
+    return { user, regionChange };
   },
 
   async getAIProfile(userId: string) {
