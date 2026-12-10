@@ -3,6 +3,9 @@ import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
 
 type Source = "MAX_ONE_INCLUDED" | "STANDALONE" | "ADDON";
+type Entitlement =
+  | { enabled: true; source: Source; allowance: number; periodStart: Date; periodEnd: Date }
+  | { enabled: false; source: null; allowance: 0; periodStart: Date; periodEnd: Date };
 const eligibleAddonTiers = new Set(["STUDENT", "PLUS", "PRO", "ULTRA"]);
 
 function monthlyWindow(start?: Date | null, end?: Date | null) {
@@ -13,7 +16,7 @@ function monthlyWindow(start?: Date | null, end?: Date | null) {
   return { periodStart, periodEnd };
 }
 
-async function resolveEntitlement(userId: string) {
+async function resolveEntitlement(userId: string): Promise<Entitlement> {
   const now = new Date();
   const [user, subscription, codeSubscription, adminGrant] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, subscriptionTier: true, isAdmin: true, status: true } }),
@@ -57,7 +60,7 @@ async function resolveEntitlement(userId: string) {
   return { enabled: false, source: null, allowance: 0, ...monthlyWindow() };
 }
 
-async function ensurePeriod(userId: string, entitlement: Exclude<Awaited<ReturnType<typeof resolveEntitlement>>, { enabled: false }>) {
+async function ensurePeriod(userId: string, entitlement: Extract<Entitlement, { enabled: true }>) {
   return prisma.maxCodeUsagePeriod.upsert({
     where: { userId_periodStart: { userId, periodStart: entitlement.periodStart } },
     create: {
