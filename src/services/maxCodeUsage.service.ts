@@ -73,7 +73,7 @@ async function ensurePeriod(userId: string, entitlement: Extract<Entitlement, { 
     update: {
       periodEnd: entitlement.periodEnd,
       purchaseSource: entitlement.source,
-      // The allowance is snapshotted for the billing period; configuration changes apply next period.
+      allowance: entitlement.allowance
     }
   });
 }
