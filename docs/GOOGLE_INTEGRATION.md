@@ -41,6 +41,15 @@ This is a restricted scope. The earlier statement that the implementation reques
 
 https://auth.max-ai.name.ng/api/v1/connected-accounts/google/calendar/callback
 
+## Google Docs authorization and operations
+
+The Google OAuth request includes `https://www.googleapis.com/auth/documents` in addition to the existing full Drive scope. MAX Auth uses the dedicated Docs scope for Docs create, read and batch-update calls. The Drive scope remains necessary for Drive-wide file discovery and file management.
+
+- Create a Google Doc by title.
+- Read a Google Doc by document ID.
+- Apply validated Google Docs batchUpdate requests.
+- Docs API access is still bounded by the connected Google account's actual granted scopes and Google-side permissions.
+
 ## Implemented service areas
 
 - Google Calendar: calendars and event CRUD
