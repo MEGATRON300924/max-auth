@@ -6,6 +6,9 @@ async function main() {
   process.stdout.write(
     `MFA encryption migration complete: scanned=${result.scanned}, migrated=${result.migrated}, remainingLegacy=${result.remainingLegacy}\n`,
   );
+  if (result.remainingLegacy !== 0) {
+    throw new Error(`MFA migration incomplete: ${result.remainingLegacy} legacy record(s) remain`);
+  }
 }
 
 main()
