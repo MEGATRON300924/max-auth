@@ -97,7 +97,6 @@ router.get("/identity/discord/:providerAccountId", authenticateMaxServiceToken, 
 });
 
 router.use("/users/:userId", authenticateMaxService);
-router.get("/users/:userId/max-code/usage", (req, res, next) => maxCodeController.summary({ ...req, user: { sub: req.params.userId } } as any, res, next));
 router.post("/users/:userId/max-code/usage/consume", (req, res, next) => maxCodeController.consume(req, res, next));
 router.post("/users/:userId/max-code/usage/release", (req, res, next) => maxCodeController.release(req, res, next));
 
