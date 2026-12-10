@@ -52,7 +52,7 @@ async function fetchPublicManifest(url: URL): Promise<{ status: number; contentT
       method: "GET",
       headers: { accept: "application/json", host: url.host },
       servername: net.isIP(hostname) ? undefined : hostname,
-      lookup: (_hostname, _options, callback) => callback(null, selected.address, selected.family as 4 | 6),
+      lookup: (_hostname, options, callback) => { if (options?.all) callback(null, [{ address: selected.address, family: selected.family as 4 | 6 }]); else callback(null, selected.address, selected.family as 4 | 6); },
     }, (response) => {
       const chunks: Buffer[] = [];
       let size = 0;
