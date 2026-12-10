@@ -4,26 +4,40 @@ import { verifyPassword } from "../security/password";
 import { generateOpaqueToken, hashToken } from "../security/tokens";
 import { auditService } from "./audit.service";
 import { AppError } from "../utils/AppError";
+import { env } from "../config/env";
 
 const ISSUER = "MAX Account";
 const RECOVERY_CODE_COUNT = 10;
 const TOTP_STEP_SECONDS = 30;
 
 function encryptionKey(): Buffer {
-  return crypto.createHash("sha256").update(process.env.JWT_REFRESH_SECRET || "max-auth-mfa").digest();
+  return crypto.createHash("sha256").update(env.MFA_ENCRYPTION_KEY).digest();
+}
+
+// Existing MFA rows use the old JWT_REFRESH_SECRET-derived key. Keep this
+// compatibility reader until the one-off migration has re-encrypted every row.
+function legacyEncryptionKey(): Buffer {
+  return crypto.createHash("sha256").update(env.JWT_REFRESH_SECRET).digest();
 }
 
 function encryptSecret(secret: string): string {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
-  return `${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${ciphertext.toString("base64url")}`;
+  return `v2.${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${ciphertext.toString("base64url")}`;
+}
+
+function isLegacyEncryptedSecret(value: string): boolean {
+  return !value.startsWith("v2.");
 }
 
 function decryptSecret(value: string): string {
-  const [ivRaw, tagRaw, ciphertextRaw] = value.split(".");
+  const parts = value.split(".");
+  const versioned = parts[0] === "v2";
+  const [ivRaw, tagRaw, ciphertextRaw] = versioned ? parts.slice(1) : parts;
   if (!ivRaw || !tagRaw || !ciphertextRaw) throw new Error("Invalid encrypted MFA secret");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivRaw, "base64url"));
+  const key = versioned ? encryptionKey() : legacyEncryptionKey();
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivRaw, "base64url"));
   decipher.setAuthTag(Buffer.from(tagRaw, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(ciphertextRaw, "base64url")), decipher.final()]).toString("utf8");
 }
@@ -106,6 +120,26 @@ async function generateAndStoreRecoveryCodes(userId: string) {
 }
 
 export const mfaService = {
+  // Run once after MFA_ENCRYPTION_KEY is configured and before rotating
+  // JWT_REFRESH_SECRET. This idempotent migration preserves all MFA state.
+  async migrateEncryptionKey() {
+    const records = await prisma.twoFactorAuth.findMany({
+      where: { secretEncrypted: { not: null } },
+      select: { userId: true, secretEncrypted: true },
+    });
+    let migrated = 0;
+    for (const record of records) {
+      if (!record.secretEncrypted || !isLegacyEncryptedSecret(record.secretEncrypted)) continue;
+      const plaintext = decryptSecret(record.secretEncrypted);
+      await prisma.twoFactorAuth.update({
+        where: { userId: record.userId },
+        data: { secretEncrypted: encryptSecret(plaintext) },
+      });
+      migrated += 1;
+    }
+    return { scanned: records.length, migrated };
+  },
+
   async status(userId: string) {
     const record = await prisma.twoFactorAuth.findUnique({ where: { userId } });
     const remainingRecoveryCodes = await prisma.recoveryCode.count({ where: { userId, usedAt: null } });
