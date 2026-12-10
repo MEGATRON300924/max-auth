@@ -35,6 +35,27 @@ router.post("/broadcasts", canBroadcast, validate(z.object({ body: z.object({ ti
  *     tags: [Admin]
  *     summary: List/search users (paginated)
  */
+
+const simulatorCreateSchema = z.object({ body: z.object({
+  username: z.string().trim().toLowerCase().min(3).max(32).regex(/^[a-z0-9_.]+$/),
+  fullName: z.string().trim().min(1).max(128),
+  displayName: z.string().trim().max(64).optional(),
+  planTier: z.enum(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]).optional(),
+  expiresAt: z.string().datetime().optional(),
+  configuration: z.record(z.unknown()).optional(),
+}) });
+const simulatorUpdateSchema = z.object({ body: z.object({
+  fullName: z.string().trim().min(1).max(128).optional(),
+  displayName: z.string().trim().max(64).nullable().optional(),
+  planTier: z.enum(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]).optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  configuration: z.record(z.unknown()).optional(),
+}).refine((body) => Object.keys(body).length > 0, "At least one field is required") });
+router.get("/simulator/accounts", canManageUsers, adminManagementController.listSimulatorAccounts);
+router.post("/simulator/accounts", canManageUsers, validate(simulatorCreateSchema), adminManagementController.createSimulatorAccount);
+router.patch("/simulator/accounts/:simulatorId", canManageUsers, validate(simulatorUpdateSchema), adminManagementController.updateSimulatorAccount);
+router.delete("/simulator/accounts/:simulatorId", canManageUsers, adminManagementController.deleteSimulatorAccount);
+
 router.get("/users", canManageUsers, adminController.listUsers);
 
 /**
