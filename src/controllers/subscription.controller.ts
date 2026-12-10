@@ -139,7 +139,7 @@ export const subscriptionController = {
       const userId = req.user!.sub;
       const now = new Date();
       const [user, subscription, adminGrant] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true } }),
+        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true, isAdmin: true } }),
         prisma.subscription.findFirst({
           where: { userId, environment: "LIVE" },
           orderBy: { createdAt: "desc" },
@@ -165,7 +165,9 @@ export const subscriptionController = {
         ? "ONE"
         : adminGrant
           ? adminGrant.tier
-          : subscriptionIsEntitled
+          : user.isAdmin
+            ? "ONE"
+            : subscriptionIsEntitled
             ? subscription!.tier
             : subscription && user.subscriptionTier === subscription.tier
               ? "FREE"
