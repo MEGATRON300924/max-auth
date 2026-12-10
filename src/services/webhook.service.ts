@@ -110,7 +110,7 @@ async function postWebhook(target: { url: string; address: string; family: 4 | 6
       servername: net.isIP(hostname) ? undefined : hostname,
       // Pin the connection to the exact address that passed the SSRF checks.
       // This prevents a second DNS resolution from being rebound to a private IP.
-      lookup: (_hostname, _options, callback) => callback(null, target.address, target.family),
+      lookup: (_hostname, options, callback) => { if (options?.all) callback(null, [{ address: target.address, family: target.family }]); else callback(null, target.address, target.family); },
     }, (response) => {
       const chunks: Buffer[] = [];
       let size = 0;
