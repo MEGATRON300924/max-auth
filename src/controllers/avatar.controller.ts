@@ -27,8 +27,8 @@ export const avatarController = {
     try {
       const publicId = String(req.body?.publicId || "");
       const avatarUrl = cloudinaryService.getAvatarUrl(req.user!.sub, publicId);
-      const user = await userService.updateProfile(req.user!.sub, { avatarUrl }, getRequestContext(req));
-      return ok(res, { user: sanitizeUser(user), avatarUrl });
+      const result = await userService.updateProfile(req.user!.sub, { avatarUrl }, getRequestContext(req));
+      return ok(res, { user: sanitizeUser(result.user), avatarUrl });
     } catch (error) { next(error); }
   }
 };
