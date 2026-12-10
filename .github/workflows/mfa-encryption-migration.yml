@@ -28,6 +28,7 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
       MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+      NODE_ENV: development
 
     steps:
       - name: Check required secrets are configured
@@ -58,6 +59,13 @@ jobs:
 
       - name: Build MAX Auth
         run: npm run build
+
+      - name: Provide ephemeral runtime-only secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JWT_ACCESS_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+          echo "CSRF_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
 
       - name: Run one-time MFA encryption migration
         run: npm run mfa:migrate-encryption
