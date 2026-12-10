@@ -26,7 +26,7 @@ async function resolveEntitlement(userId: string): Promise<Entitlement> {
       select: { tier: true, status: true, currentPeriodStart: true, currentPeriodEnd: true }
     }),
     prisma.maxCodeSubscription.findFirst({
-      where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END"] } },
+      where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
       orderBy: { createdAt: "desc" }
     }),
     prisma.adminPlanGrant.findFirst({
