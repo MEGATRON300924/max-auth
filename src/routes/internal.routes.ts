@@ -13,6 +13,7 @@ import { env } from "../config/env";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
 import { MAX_PLAN_CATALOG } from "../config/planCatalog";
+import { maxCodeController } from "../controllers/maxCode.controller";
 
 const router = Router();
 
@@ -96,6 +97,8 @@ router.get("/identity/discord/:providerAccountId", authenticateMaxServiceToken, 
 });
 
 router.use("/users/:userId", authenticateMaxService);
+router.post("/users/:userId/max-code/usage/consume", (req, res, next) => maxCodeController.consume(req, res, next));
+router.post("/users/:userId/max-code/usage/release", (req, res, next) => maxCodeController.release(req, res, next));
 
 const internalEmailSchema = z.object({
   to: z.string().trim().email().max(255),

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authenticate, optionalAuthenticate } from "../middleware/authenticate";
 import { subscriptionController } from "../controllers/subscription.controller";
+import { maxCodeController } from "../controllers/maxCode.controller";
 
 const router = Router();
 
@@ -10,6 +11,7 @@ router.post("/paystack/webhook", subscriptionController.paystackWebhook);
 router.post("/agentaos/webhook", subscriptionController.agentOsWebhook);
 router.post("/checkout", authenticate, subscriptionController.checkout);
 router.get("/me", authenticate, subscriptionController.me);
+router.get("/max-code", authenticate, maxCodeController.summary);
 router.post("/cancel", authenticate, subscriptionController.cancel);
 
 export default router;
