@@ -157,7 +157,7 @@ For add-ons, do not assume Paystack or AgentOS supports attaching an independent
 - Usage periods follow an active Max Code subscription billing period; Max One included access uses a UTC calendar month.
 - Unused requests do not roll over. A trusted MAX service can release a consumed request only when the request failed due to a MAX system error.
 - Limits are configured through `MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE` (500), `MAX_CODE_ADDON_MONTHLY_ALLOWANCE` (100), and `MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE` (1000). The period keeps one cumulative used-request counter; if entitlement source or allowance changes mid-period, the new allowance applies without resetting usage.
-- MAX Backend integration contract: call `POST /api/v1/subscriptions/internal/users/:userId/max-code/usage/consume` with `x-max-auth-service-token`, `x-max-user-id`, and `{ "idempotencyKey": "<stable request key>" }` before starting a coding request. On a MAX system failure only, call `POST /api/v1/subscriptions/internal/users/:userId/max-code/usage/release` with the same headers/body. A repeated consume with the same key is idempotent; a released key cannot be charged twice.
+- MAX Backend integration contract: call `POST /api/v1/internal/users/:userId/max-code/usage/consume` with `x-max-auth-service-token`, `x-max-user-id`, and `{ "idempotencyKey": "<stable request key>" }` before starting a coding request. On a MAX system failure only, call `POST /api/v1/internal/users/:userId/max-code/usage/release` with the same headers/body. A repeated consume with the same key is idempotent; a released key cannot be charged twice.
 
 ## 12. Open configuration gates
 
