@@ -150,7 +150,27 @@ export const internalGoogleController = {
   },
 
   async contacts(req: Request, res: Response, next: NextFunction) {
-    try { return ok(res, { contacts: await connectedAccountsService.listGoogleContacts(req.params.userId, typeof req.query.pageSize === "string" ? Number(req.query.pageSize) : 100) }); }
+    try { return ok(res, { contacts: await connectedAccountsService.listGoogleContacts(req.params.userId, typeof req.query.pageSize === "string" ? Number(req.query.pageSize) : 100, typeof req.query.pageToken === "string" ? req.query.pageToken : undefined) }); }
+    catch (err) { next(err); }
+  },
+  async searchContacts(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, { results: await connectedAccountsService.searchGoogleContacts(req.params.userId, String(req.query.query || ""), typeof req.query.pageSize === "string" ? Number(req.query.pageSize) : 30) }); }
+    catch (err) { next(err); }
+  },
+  async getContact(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, { contact: await connectedAccountsService.getGoogleContact(req.params.userId, String(req.query.resourceName || "")) }); }
+    catch (err) { next(err); }
+  },
+  async createContact(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, { contact: await connectedAccountsService.createGoogleContact(req.params.userId, req.body || {}) }); }
+    catch (err) { next(err); }
+  },
+  async updateContact(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, { contact: await connectedAccountsService.updateGoogleContact(req.params.userId, String(req.query.resourceName || ""), req.body?.contact || {}, String(req.query.updatePersonFields || "")) }); }
+    catch (err) { next(err); }
+  },
+  async deleteContact(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, await connectedAccountsService.deleteGoogleContact(req.params.userId, String(req.query.resourceName || ""))); }
     catch (err) { next(err); }
   },
 
