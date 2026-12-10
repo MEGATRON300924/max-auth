@@ -368,6 +368,12 @@ MAX AUTH INTEGRATION AUDIT — 2026-11-12
 - Pending CI, PR review/merge, Render deployment and end-to-end delivery verification. Do not claim production email delivery until a real mailbox test is completed.
 
 ## MAX Auth security hardening — 2026-12-10
+- CI verification: GitHub Actions run 48530869822 on PR #89 head commit 4eb55bc3920339d21f39c19871aa275751b9d8c5 completed successfully. Prisma generation, production prestart validation, TypeScript build, security tests, critical audit and production dependency audit all passed.
+- PR #89 remains open and unmerged. Successful CI is not a production deployment.
+- Separate Google connectivity investigation: `googleAccessToken` rejects Google API access when the owning MAX user record has a non-ACTIVE status, returning `ACCOUNT_NOT_ACTIVE`. This is a MAX account-state gate, distinct from the Google connected-account status (`CONNECTED` / `REAUTH_REQUIRED`). Do not override the user's status automatically. Inspect the account's actual MAX status and connected-account `status`, `statusReason`, token expiry and granted scopes through an authorized admin/diagnostic path before deciding whether reactivation or Google reauthorization is required.
+- The Google message about an inactive account is not sufficient evidence that Google's own account is disabled. The live database state and production logs have not been inspected in this task.
+
+## MAX Auth security hardening implementation notes — 2026-12-10
 - Confirmed Google sign-in's request schema stripped the optional MFA code, and password login disclosed inactive/parental-approval account status before validating the password.
 - Google sign-in schema now accepts the same bounded MFA code format as password login.
 - Password login now verifies the supplied password before returning any account-state-specific error. Unknown usernames retain the existing dummy Argon2 verification path.
