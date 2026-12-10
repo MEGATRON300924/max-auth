@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { validate } from "../middleware/validate";
 import { adminController } from "../controllers/admin.controller";
-import { authenticate } from "../middleware/authenticate";
+import { authenticateAdminSession } from "../middleware/authenticateAdminSession";
 import { requireAdmin } from "../middleware/requireAdmin";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
 import { betaController } from "../controllers/beta.controller";
@@ -12,7 +12,7 @@ import { requireAdminPermission } from "../middleware/requireAdminPermission";
 
 const router = Router();
 
-router.use(authenticate, requireAdmin);
+router.use(authenticateAdminSession, requireAdmin);
 const canManageUsers = requireAdminPermission("user_management");
 const canManageAdmins = requireAdminPermission("admin_management");
 const canReviewOrganisations = requireAdminPermission("organisation_review");
