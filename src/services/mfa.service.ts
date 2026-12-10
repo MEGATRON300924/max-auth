@@ -137,7 +137,14 @@ export const mfaService = {
       });
       migrated += result.count;
     }
-    return { scanned: records.length, migrated };
+    const remainingRecords = await prisma.twoFactorAuth.findMany({
+      where: { secretEncrypted: { not: null } },
+      select: { secretEncrypted: true },
+    });
+    const remainingLegacy = remainingRecords.filter(
+      (record) => record.secretEncrypted && isLegacyEncryptedSecret(record.secretEncrypted),
+    ).length;
+    return { scanned: records.length, migrated, remainingLegacy };
   },
 
   async status(userId: string) {
