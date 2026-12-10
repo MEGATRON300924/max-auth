@@ -175,6 +175,7 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
   subscriptions       Subscription[]
+  adminPlanGrants     AdminPlanGrant[]
   familySharesOwned   MaxHomeFamilyShare[] @relation("MaxHomeFamilyShareOwner")
   familySharesReceived MaxHomeFamilyShare[] @relation("MaxHomeFamilyShareMember")
   billingPayments     BillingPayment[]
@@ -213,6 +214,7 @@ model User {
   betaNotifications BetaNotification[]
   adminAccess AdminAccess?
   adminAccessGranted AdminAccess[] @relation("AdminAccessGrantor")
+  adminPlanGrantsGiven AdminPlanGrant[] @relation("AdminPlanGrantor")
   adminBroadcastsCreated AdminBroadcast[] @relation("AdminBroadcastAuthor")
   adminBroadcastRecipients AdminBroadcastRecipient[]
   betaAnnouncementsCreated BetaAnnouncement[] @relation("BetaAnnouncementAuthor")
@@ -911,6 +913,24 @@ model Subscription {
   @@index([userId, status])
   @@index([status, currentPeriodEnd])
   @@map("subscriptions")
+}
+
+model AdminPlanGrant {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantedById String?  @map("granted_by_id") @db.Uuid
+  grantedBy   User?    @relation("AdminPlanGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
+  tier        SubscriptionTier
+  reason      String?  @db.VarChar(500)
+  startsAt    DateTime @default(now()) @map("starts_at")
+  expiresAt   DateTime? @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  @@index([userId, revokedAt, expiresAt])
+  @@index([grantedById, createdAt])
+  @@map("admin_plan_grants")
 }
 
 model BillingPayment {
