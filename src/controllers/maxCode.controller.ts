@@ -22,6 +22,7 @@ export const maxCodeController = {
   },
   async release(req: Request, res: Response, next: NextFunction) {
     try {
+      if (req.header("x-max-user-id") !== req.params.userId) return res.status(401).json({ success: false, error: { code: "USER_CONTEXT_INVALID", message: "MAX user context is missing or invalid." } });
       const key = req.body?.idempotencyKey;
       if (typeof key !== "string") return res.status(400).json({ success: false, error: { code: "INVALID_IDEMPOTENCY_KEY", message: "A valid idempotency key is required." } });
       const data = await maxCodeUsageService.releaseForSystemError(req.params.userId, key);
