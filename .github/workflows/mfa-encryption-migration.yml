@@ -1,0 +1,63 @@
+name: MFA encryption migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_migration:
+        description: "Confirm that you want to migrate production MFA secrets"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: max-auth-production-mfa-encryption-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Migrate production MFA encryption
+    if: ${{ inputs.confirm_migration == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
+      MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+
+    steps:
+      - name: Check required secrets are configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in DATABASE_URL JWT_REFRESH_SECRET MFA_ENCRYPTION_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required GitHub Actions secret $name is not configured."
+              exit 1
+            fi
+          done
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Build MAX Auth
+        run: npm run build
+
+      - name: Run one-time MFA encryption migration
+        run: npm run mfa:migrate-encryption
