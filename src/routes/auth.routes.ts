@@ -9,7 +9,7 @@ import { z } from "zod";
 import { requireAllowedRefreshOrigin } from "../middleware/requireAllowedRefreshOrigin";
 
 const router = Router();
-const googleSchema = z.object({ body: z.object({ credential: z.string().min(20).max(10000) }) });
+export const googleSchema = z.object({ body: z.object({ credential: z.string().min(20).max(10000), mfaCode: z.string().min(6).max(32).optional() }) });
 router.post("/register", registerRateLimiter, validate(registerSchema), authController.register);
 router.post("/login", loginRateLimiter, validate(loginSchema), authController.login);
 router.post("/google", loginRateLimiter, validate(googleSchema), authController.google);

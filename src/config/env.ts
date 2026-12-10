@@ -38,7 +38,7 @@ export const env = {
   PAYSTACK_PLAN_ONE: optional("PAYSTACK_PLAN_ONE", "PLN_q2icyx5ym6znd7u"),
   PAYSTACK_TEST_PLAN_ONE: optional("PAYSTACK_TEST_PLAN_ONE", ""),
   DATABASE_URL: required("DATABASE_URL"),
-  JWT_ACCESS_SECRET: required("JWT_ACCESS_SECRET"), JWT_REFRESH_SECRET: required("JWT_REFRESH_SECRET"), WEBHOOK_ENCRYPTION_KEY: optional("WEBHOOK_ENCRYPTION_KEY", isProduction ? "" : required("JWT_REFRESH_SECRET")), JWT_ACCESS_EXPIRES_IN: optional("JWT_ACCESS_EXPIRES_IN", "15m"), JWT_REFRESH_EXPIRES_IN: optional("JWT_REFRESH_EXPIRES_IN", "365d"), SESSION_IDLE_TIMEOUT_DAYS: parseInt(optional("SESSION_IDLE_TIMEOUT_DAYS", "30"), 10), SESSION_ABSOLUTE_TIMEOUT_DAYS: parseInt(optional("SESSION_ABSOLUTE_TIMEOUT_DAYS", "365"), 10), JWT_ISSUER: optional("JWT_ISSUER", "max-auth"), JWT_AUDIENCE: optional("JWT_AUDIENCE", "max-ecosystem"),
+  JWT_ACCESS_SECRET: required("JWT_ACCESS_SECRET"), JWT_REFRESH_SECRET: required("JWT_REFRESH_SECRET"), MFA_ENCRYPTION_KEY: optional("MFA_ENCRYPTION_KEY", isProduction ? "" : required("JWT_REFRESH_SECRET")), WEBHOOK_ENCRYPTION_KEY: optional("WEBHOOK_ENCRYPTION_KEY", isProduction ? "" : required("JWT_REFRESH_SECRET")), JWT_ACCESS_EXPIRES_IN: optional("JWT_ACCESS_EXPIRES_IN", "15m"), JWT_REFRESH_EXPIRES_IN: optional("JWT_REFRESH_EXPIRES_IN", "365d"), SESSION_IDLE_TIMEOUT_DAYS: parseInt(optional("SESSION_IDLE_TIMEOUT_DAYS", "30"), 10), SESSION_ABSOLUTE_TIMEOUT_DAYS: parseInt(optional("SESSION_ABSOLUTE_TIMEOUT_DAYS", "365"), 10), JWT_ISSUER: optional("JWT_ISSUER", "max-auth"), JWT_AUDIENCE: optional("JWT_AUDIENCE", "max-ecosystem"),
   GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID", ""), GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET", ""),
   GOOGLE_REDIRECT_URI: optional("GOOGLE_REDIRECT_URI", "https://auth.max-ai.name.ng/api/v1/connected-accounts/google/calendar/callback"),
   GOOGLE_TOKEN_ENCRYPTION_KEY: optional("GOOGLE_TOKEN_ENCRYPTION_KEY", ""),
@@ -87,6 +87,9 @@ if (env.SESSION_IDLE_TIMEOUT_DAYS > env.SESSION_ABSOLUTE_TIMEOUT_DAYS) {
 }
 
 if (env.isProduction) {
+  if (!env.MFA_ENCRYPTION_KEY || Buffer.byteLength(env.MFA_ENCRYPTION_KEY, "utf8") < 32) {
+    throw new Error("MFA_ENCRYPTION_KEY must be set to a stable, unique random secret of at least 32 bytes in production. Existing MFA secrets remain readable through JWT_REFRESH_SECRET until the migration script is run.");
+  }
   if (!env.WEBHOOK_ENCRYPTION_KEY || Buffer.byteLength(env.WEBHOOK_ENCRYPTION_KEY, "utf8") < 32) {
     throw new Error("WEBHOOK_ENCRYPTION_KEY must be set to a stable random secret of at least 32 bytes in production.");
   }
