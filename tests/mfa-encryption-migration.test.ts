@@ -4,7 +4,7 @@ jest.mock("../src/database/prisma", () => ({
   prisma: {
     twoFactorAuth: {
       findMany: jest.fn(),
-      update: jest.fn(),
+      updateMany: jest.fn(),
     },
   },
 }));
@@ -14,7 +14,7 @@ import { mfaService } from "../src/services/mfa.service";
 
 const twoFactorAuth = prisma.twoFactorAuth as unknown as {
   findMany: jest.Mock;
-  update: jest.Mock;
+  updateMany: jest.Mock;
 };
 
 function encryptLegacy(secret: string) {
@@ -47,16 +47,15 @@ describe("MFA encryption key migration", () => {
       { userId: "user-legacy", secretEncrypted: legacy },
       { userId: "user-v2", secretEncrypted: alreadyMigrated },
     ]);
-    twoFactorAuth.update.mockImplementation(async ({ where, data }) => ({
-      userId: where.userId,
-      secretEncrypted: data.secretEncrypted,
+    twoFactorAuth.updateMany.mockImplementation(async ({ where, data }) => ({
+      count: where.userId === "user-legacy" && data.secretEncrypted ? 1 : 0,
     }));
 
     const result = await mfaService.migrateEncryptionKey();
 
     expect(result).toEqual({ scanned: 2, migrated: 1 });
-    expect(twoFactorAuth.update).toHaveBeenCalledTimes(1);
-    const update = twoFactorAuth.update.mock.calls[0][0];
+    expect(twoFactorAuth.updateMany).toHaveBeenCalledTimes(1);
+    const update = twoFactorAuth.updateMany.mock.calls[0][0];
     expect(update.where).toEqual({ userId: "user-legacy" });
     expect(decryptV2(update.data.secretEncrypted)).toBe("JBSWY3DPEHPK3PXP");
   });
