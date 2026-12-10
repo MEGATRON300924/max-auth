@@ -241,12 +241,31 @@ router.get("/users/:userId/lookup/username/:username", async (req, res, next) =>
       return res.status(400).json({ success: false, error: { code: "INVALID_USERNAME", message: "A valid MAX Auth username is required." } });
     }
     const user = await prisma.user.findFirst({
-      where: { username: { equals: username, mode: "insensitive" } },
-      select: { id: true, username: true, email: true }
+      where: { username: { equals: username, mode: "insensitive" }, status: "ACTIVE" },
+      select: { id: true, username: true, displayName: true, avatarUrl: true }
     });
-    if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
-    if (!user.email) return res.status(422).json({ success: false, error: { code: "USER_EMAIL_UNAVAILABLE", message: "This MAX Auth account does not have an email address." } });
-    return ok(res, { user: { username: user.username, email: user.email } });
+    if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "Active MAX Auth account not found." } });
+    return ok(res, { user: { id: user.id, username: user.username, displayName: user.displayName?.trim() || user.username, avatarUrl: user.avatarUrl } });
+  } catch (error) { next(error); }
+});
+
+router.get("/users/:userId/search/username", async (req, res, next) => {
+  try {
+    const query = String(req.query.q || "").trim();
+    if (!/^[a-zA-Z0-9_.]{2,32}$/.test(query)) {
+      return res.status(400).json({ success: false, error: { code: "INVALID_USERNAME_QUERY", message: "Enter at least two valid username characters." } });
+    }
+    const users = await prisma.user.findMany({
+      where: {
+        status: "ACTIVE",
+        id: { not: req.params.userId },
+        username: { startsWith: query, mode: "insensitive" }
+      },
+      select: { id: true, username: true, displayName: true, avatarUrl: true },
+      orderBy: { username: "asc" },
+      take: 8
+    });
+    return ok(res, { users: users.map(user => ({ id: user.id, username: user.username, displayName: user.displayName?.trim() || user.username, avatarUrl: user.avatarUrl })) });
   } catch (error) { next(error); }
 });
 
