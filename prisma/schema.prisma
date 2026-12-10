@@ -190,6 +190,9 @@ model User {
   loginHistory        LoginHistory[]
   auditLogs           AuditLog[]
   usageEvents         UsageEvent[]
+  maxCodeSubscriptions MaxCodeSubscription[]
+  maxCodeUsagePeriods MaxCodeUsagePeriod[]
+  maxCodeUsageEvents MaxCodeUsageEvent[]
   passwordHistory     PasswordHistory[]
   verificationTokens  VerificationToken[]
   twoFactor           TwoFactorAuth?
@@ -1088,4 +1091,57 @@ model RegionChangeEmail {
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@map("region_change_emails")
+}
+
+
+model MaxCodeSubscription {
+  id                       String   @id @default(uuid()) @db.Uuid
+  userId                   String   @db.Uuid
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purchaseSource           String   @db.VarChar(24)
+  status                   String   @default("PENDING") @db.VarChar(24)
+  provider                 String   @db.VarChar(24)
+  environment              String   @default("LIVE") @db.VarChar(10)
+  providerCustomerCode     String?
+  providerSubscriptionCode String?  @unique
+  currentPeriodStart       DateTime?
+  currentPeriodEnd         DateTime?
+  cancelAtPeriodEnd        Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  @@index([userId, status, environment])
+  @@index([status, currentPeriodEnd])
+  @@map("max_code_subscriptions")
+}
+
+model MaxCodeUsagePeriod {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  periodStart   DateTime
+  periodEnd     DateTime
+  purchaseSource String  @db.VarChar(24)
+  allowance     Int
+  usedRequests  Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  events        MaxCodeUsageEvent[]
+  @@unique([userId, periodStart])
+  @@index([userId, periodEnd])
+  @@map("max_code_usage_periods")
+}
+
+model MaxCodeUsageEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  periodId       String   @db.Uuid
+  period         MaxCodeUsagePeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  idempotencyKey String   @db.VarChar(160)
+  status         String   @default("CONSUMED") @db.VarChar(20)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@unique([userId, idempotencyKey])
+  @@index([periodId, status])
+  @@map("max_code_usage_events")
 }
