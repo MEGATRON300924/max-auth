@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS "max_code_usage_periods" (
   CONSTRAINT "max_code_usage_periods_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "max_code_usage_periods_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "max_code_usage_periods_allowance_check" CHECK ("allowance" > 0),
-  CONSTRAINT "max_code_usage_periods_used_check" CHECK ("usedRequests" >= 0 AND "usedRequests" <= "allowance")
+  CONSTRAINT "max_code_usage_periods_used_check" CHECK ("usedRequests" >= 0)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "max_code_usage_periods_userId_periodStart_key" ON "max_code_usage_periods"("userId", "periodStart");
 CREATE INDEX IF NOT EXISTS "max_code_usage_periods_userId_periodEnd_idx" ON "max_code_usage_periods"("userId", "periodEnd");
