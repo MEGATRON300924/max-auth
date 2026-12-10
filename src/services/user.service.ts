@@ -57,13 +57,13 @@ export const userService = {
           },
         });
         const email = await tx.regionChangeEmail.create({
-          data: { userId, previousCountry: existing.country, newCountry: requestedCountry },
+          data: { userId, previousCountry: existing.country, newCountry: requestedCountry! },
         });
         return { updated, emailId: email.id };
       });
       user = result.updated;
       regionChangeEmailId = result.emailId;
-      regionChange = { changed: true, previousCountry: existing.country, country: requestedCountry, regionalPricingEligibleAt: eligibleAt, countryChangeAllowedAt: allowedAt };
+      regionChange = { changed: true, previousCountry: existing.country, country: requestedCountry!, regionalPricingEligibleAt: eligibleAt, countryChangeAllowedAt: allowedAt };
     } else {
       user = await userRepository.update(userId, {
         ...data,
