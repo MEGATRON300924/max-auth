@@ -1,20 +1,29 @@
 # MAX Google Integration
 
-MAX Auth uses one Google OAuth connection for the core Google Workspace integrations.
+MAX Auth uses one Google OAuth connection for core Google Workspace integrations.
 
-## OAuth scopes requested by MAX
+## Current implementation status
+
+The current source in `src/services/connectedAccounts.service.ts` requests the broad Drive scope:
+
+- `https://www.googleapis.com/auth/drive`
+
+This is a restricted scope. The earlier statement that the implementation requests `drive.file` was inaccurate and has been removed. The source also requests Calendar, Gmail, Tasks, Contacts, and YouTube scopes.
+
+**Important:** this describes the current source request, not the exact grants held by every production token. The actual token response scope is stored on the connected account and must be audited before changing consent behavior.
+
+## Current OAuth scopes requested by source
 
 - openid
 - email
 - profile
 - https://www.googleapis.com/auth/calendar.events
 - https://www.googleapis.com/auth/calendar.calendarlist.readonly
-- https://www.googleapis.com/auth/drive.file
+- https://www.googleapis.com/auth/drive
 - https://www.googleapis.com/auth/gmail.modify
 - https://www.googleapis.com/auth/tasks
 - https://www.googleapis.com/auth/contacts.readonly
-
-The Drive, Docs, Sheets, and Slides functionality uses the per-file `drive.file` scope rather than unrestricted Drive scopes.
+- https://www.googleapis.com/auth/youtube.readonly
 
 ## Google APIs to enable
 
@@ -26,12 +35,11 @@ The Drive, Docs, Sheets, and Slides functionality uses the per-file `drive.file`
 - Gmail API
 - Tasks API
 - People API
+- YouTube Data API
 
 ## OAuth redirect URI
 
 https://auth.max-ai.name.ng/api/v1/connected-accounts/google/calendar/callback
-
-Existing users must reconnect Google after the requested scope set changes so Google can issue a token containing the new permissions.
 
 ## Implemented service areas
 
@@ -43,5 +51,14 @@ Existing users must reconnect Google after the requested scope set changes so Go
 - Gmail: message listing, message read, send, label modification
 - Google Tasks: lists and task CRUD
 - Google Contacts: read connections
+- YouTube: channel, subscription, search and video lookup
 
-Tokens and PKCE verifier/state values are encrypted/hashed by MAX Auth. Refresh tokens are retained for offline API access.
+## Token handling
+
+Tokens and PKCE verifier/state values are encrypted or hashed by MAX Auth. Refresh tokens are retained for offline API access. Google scope checks use the actual scope string stored on the connected account.
+
+## Planned progressive Drive permissions
+
+The intended future default is selected-file access using `drive.file` and Google Picker, with broader Drive access available only as a separate, explicit user upgrade. This is **not implemented yet**.
+
+Before reducing the requested scopes, audit deployed grants and test the impact on existing Drive, Docs, Sheets and Slides features. Google restricted-scope verification and any required security assessment must be completed before enabling restricted scopes broadly.
