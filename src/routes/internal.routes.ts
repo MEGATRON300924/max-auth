@@ -440,8 +440,9 @@ router.delete("/users/:userId/family-shares/:memberUserId", async (req, res, nex
 router.get("/users/:userId/subscription-entitlements", async (req, res, next) => {
   try {
     const userId = req.params.userId;
-    const [user, subscription, familyShare] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { subscriptionTier: true, status: true } }),
+    const now = new Date();
+    const [user, subscription, familyShare, adminGrant] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { subscriptionTier: true, status: true, isAdmin: true } }),
       prisma.subscription.findFirst({
         where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
         orderBy: { createdAt: "desc" },
@@ -450,13 +451,18 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
       prisma.maxHomeFamilyShare.findUnique({
         where: { memberUserId: userId },
         include: { owner: { select: { username: true } } }
+      }),
+      prisma.adminPlanGrant.findFirst({
+        where: { userId, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        orderBy: { createdAt: "desc" },
+        select: { tier: true }
       })
     ]);
     if (!user || user.status !== "ACTIVE") {
       return res.status(404).json({ success: false, error: { code: "ACTIVE_USER_NOT_FOUND", message: "Active MAX Auth user not found." } });
     }
     const subscriptionValid = !!subscription && (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > new Date());
-    const tier = subscriptionValid ? subscription!.tier : user.subscriptionTier;
+    const tier = adminGrant?.tier ?? (user.isAdmin ? "ONE" : subscriptionValid ? subscription!.tier : user.subscriptionTier);
     const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
     let sharedHomeEntitlement = false;
     let sharedBy: string | null = null;

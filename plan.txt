@@ -397,3 +397,13 @@ MAX Auth Google Workspace implementation update (2026-12-10): Drive list/get/cre
 
 
 MAX Auth Google Contacts expansion (2026-12-10): Added People API contact search, individual contact retrieval, create, update and delete endpoints. List supports page tokens. Read operations use contacts.readonly; writes use the dedicated contacts scope. Existing Google connections must reauthorize before contact writes can work. Updates require the current contact etag and an explicit field mask; deletion is exposed only through a separately confirmable backend tool.
+
+
+## Admin plan grants and MAX Simulator foundation — 2026-12-10
+- Added an auditable `AdminPlanGrant` record separate from billing payments. Administrators with user-management permission can grant any supported paid plan (Student, Plus, Pro, Ultra, MAX One) to a user, optionally with an expiry and reason, and revoke a grant later. Grants do not create or imply a Paystack/AgentaOS payment.
+- Active grants take precedence over normal subscription entitlement in `GET /subscriptions/me`. The primary owner account's permanent MAX One rule remains highest priority.
+- New ecosystem administrators receive a default MAX One admin entitlement; revoking administrator access also revokes only that default entitlement. A separately issued manual grant remains independently auditable.
+- Added a separate `simulator_accounts` table, not rows in `users`, with synthetic username/name/display name, plan tier, JSON configuration, creator and expiry. Admin API supports create/list/update/soft-delete. Real usernames are checked to prevent collisions.
+- Admin API routes: `/admin/users/:userId/plan-grants` (GET/POST), `/admin/users/:userId/plan-grants/:grantId` (DELETE), and `/admin/simulator/accounts` (GET/POST), `/admin/simulator/accounts/:simulatorId` (PATCH/DELETE).
+- This is a backend foundation only. MAX Chat simulator UI, simulator session issuance/identity resolution, mock integration routing, isolated conversation storage and automatic 24-hour conversation cleanup still require companion implementation and end-to-end testing. Do not advertise simulator accounts as usable chat identities until those pieces are deployed.
+- Status: work in progress on `feat/admin-plan-grants-simulator`; migration, Prisma generation, typecheck, tests and CI are pending.

@@ -5,6 +5,7 @@ import { ok } from "../utils/response";
 import { mailService } from "../services/mail.service";
 import { auditService } from "../services/audit.service";
 import { env } from "../config/env";
+import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import type { AdminPermission } from "../middleware/requireAdminPermission";
 import { createHash, randomBytes } from "crypto";
 
@@ -60,12 +61,20 @@ export const adminManagementController = {
       if (role === "SUPER_ADMIN" && !fullAccess) throw AppError.badRequest("The Super Admin role requires full access");
       const record = await prisma.$transaction(async (tx) => {
         await tx.user.update({ where: { id: target.id }, data: { isAdmin: true } });
-        return tx.adminAccess.upsert({
+        const administrator = await tx.adminAccess.upsert({
           where: { userId: target.id },
           create: { userId: target.id, grantedById: actorId, role: fullAccess ? "SUPER_ADMIN" : role, permissions: fullAccess ? [] : permissions, fullAccess, isActive: true },
           update: { grantedById: actorId, role: fullAccess ? "SUPER_ADMIN" : role, permissions: fullAccess ? [] : permissions, fullAccess, isActive: true },
           include: { user: { select: { id: true, username: true, fullName: true, displayName: true, email: true } } },
         });
+        const activeGrant = await tx.adminPlanGrant.findFirst({
+          where: { userId: target.id, revokedAt: null, startsAt: { lte: new Date() }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+          select: { id: true },
+        });
+        if (!activeGrant) await tx.adminPlanGrant.create({
+          data: { userId: target.id, grantedById: actorId, tier: "ONE", reason: "Default administrator entitlement" },
+        });
+        return administrator;
       });
       await auditService.record("ADMIN_ACTION", { userId: target.id, metadata: { actorId, action: "ADMIN_ACCESS_GRANTED", role, permissions, fullAccess } });
       return ok(res, { administrator: safeAdmin(record) });
@@ -88,6 +97,7 @@ export const adminManagementController = {
         await prisma.$transaction([
           prisma.adminAccess.update({ where: { userId: targetId }, data: { isActive: false } }),
           prisma.user.update({ where: { id: targetId }, data: { isAdmin: false } }),
+          prisma.adminPlanGrant.updateMany({ where: { userId: targetId, reason: "Default administrator entitlement", revokedAt: null }, data: { revokedAt: new Date() } }),
         ]);
         await auditService.record("ADMIN_ACTION", { userId: targetId, metadata: { actorId, action: "ADMIN_ACCESS_REVOKED" } });
         return ok(res, { revoked: true });
@@ -104,8 +114,165 @@ export const adminManagementController = {
         data: { role: fullAccess ? "SUPER_ADMIN" : nextRole, permissions: fullAccess ? [] : permissions, fullAccess, isActive: true },
         include: { user: { select: { id: true, username: true, fullName: true, displayName: true, email: true } } },
       });
+      const activeGrant = await prisma.adminPlanGrant.findFirst({
+        where: { userId: targetId, revokedAt: null, startsAt: { lte: new Date() }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        select: { id: true },
+      });
+      if (!activeGrant) await prisma.adminPlanGrant.create({
+        data: { userId: targetId, grantedById: actorId, tier: "ONE", reason: "Default administrator entitlement" },
+      });
       await auditService.record("ADMIN_ACTION", { userId: targetId, metadata: { actorId, action: "ADMIN_ACCESS_UPDATED", role: updated.role, permissions: updated.permissions, fullAccess } });
       return ok(res, { administrator: safeAdmin(updated) });
+    } catch (error) { next(error); }
+  },
+
+  async listSimulatorAccounts(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const accounts = await prisma.simulatorAccount.findMany({
+        where: { deletedAt: null },
+        orderBy: { updatedAt: "desc" },
+        take: 100,
+        select: { id: true, username: true, fullName: true, displayName: true, planTier: true, configuration: true, expiresAt: true, createdAt: true, updatedAt: true },
+      });
+      return ok(res, { accounts });
+    } catch (error) { next(error); }
+  },
+
+  async getSimulatorAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      const account = await prisma.simulatorAccount.findFirst({
+        where: { id: req.params.simulatorId, deletedAt: null },
+        select: { id: true, username: true, fullName: true, displayName: true, planTier: true, configuration: true, expiresAt: true, createdAt: true, updatedAt: true },
+      });
+      if (!account) throw AppError.notFound("Simulator account not found");
+      return ok(res, { account });
+    } catch (error) { next(error); }
+  },
+
+  async createSimulatorAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      const username = String(req.body.username || "").trim().toLowerCase();
+      const fullName = String(req.body.fullName || "").trim();
+      const displayName = typeof req.body.displayName === "string" ? req.body.displayName.trim() : null;
+      const planTier = String(req.body.planTier || "FREE").toUpperCase();
+      if (!/^[a-z0-9_.]{3,32}$/.test(username)) throw AppError.badRequest("Use a username containing 3–32 letters, numbers, underscores or dots");
+      if (!fullName || fullName.length > 128) throw AppError.badRequest("Full name is required and must be 128 characters or fewer");
+      if (!Object.prototype.hasOwnProperty.call(MAX_PLAN_CATALOG, planTier)) throw AppError.badRequest("Choose a valid MAX plan");
+      const existing = await prisma.user.findFirst({ where: { username }, select: { id: true } });
+      if (existing) throw AppError.badRequest("This username belongs to a real MAX Auth account");
+      const expiresAt = req.body.expiresAt ? new Date(req.body.expiresAt) : null;
+      if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) throw AppError.badRequest("Simulator expiry must be in the future");
+      const configuration = req.body.configuration && typeof req.body.configuration === "object" && !Array.isArray(req.body.configuration) ? req.body.configuration : {};
+      const account = await prisma.simulatorAccount.create({
+        data: { username, fullName, displayName, planTier: planTier as keyof typeof MAX_PLAN_CATALOG, configuration, createdById: req.user!.sub, expiresAt },
+        select: { id: true, username: true, fullName: true, displayName: true, planTier: true, configuration: true, expiresAt: true, createdAt: true },
+      });
+      await auditService.record("ADMIN_ACTION", { userId: req.user!.sub, metadata: { action: "SIMULATOR_ACCOUNT_CREATED", simulatorAccountId: account.id, username } });
+      return ok(res, { account }, 201);
+    } catch (error) { next(error); }
+  },
+
+  async updateSimulatorAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      const current = await prisma.simulatorAccount.findFirst({ where: { id: req.params.simulatorId, deletedAt: null } });
+      if (!current) throw AppError.notFound("Simulator account not found");
+      const data: any = {};
+      if (req.body.fullName !== undefined) {
+        const value = String(req.body.fullName).trim();
+        if (!value || value.length > 128) throw AppError.badRequest("Full name is invalid");
+        data.fullName = value;
+      }
+      if (req.body.displayName !== undefined) data.displayName = req.body.displayName === null ? null : String(req.body.displayName).trim().slice(0, 64);
+      if (req.body.planTier !== undefined) {
+        const tier = String(req.body.planTier).toUpperCase();
+        if (!Object.prototype.hasOwnProperty.call(MAX_PLAN_CATALOG, tier)) throw AppError.badRequest("Choose a valid MAX plan");
+        data.planTier = tier;
+      }
+      if (req.body.configuration !== undefined) {
+        if (!req.body.configuration || typeof req.body.configuration !== "object" || Array.isArray(req.body.configuration)) throw AppError.badRequest("Configuration must be an object");
+        data.configuration = req.body.configuration;
+      }
+      if (req.body.expiresAt !== undefined) {
+        const expiry = req.body.expiresAt === null ? null : new Date(req.body.expiresAt);
+        if (expiry && (!Number.isFinite(expiry.getTime()) || expiry <= new Date())) throw AppError.badRequest("Simulator expiry must be in the future");
+        data.expiresAt = expiry;
+      }
+      const account = await prisma.simulatorAccount.update({
+        where: { id: current.id }, data,
+        select: { id: true, username: true, fullName: true, displayName: true, planTier: true, configuration: true, expiresAt: true, updatedAt: true },
+      });
+      await auditService.record("ADMIN_ACTION", { userId: req.user!.sub, metadata: { action: "SIMULATOR_ACCOUNT_UPDATED", simulatorAccountId: account.id } });
+      return ok(res, { account });
+    } catch (error) { next(error); }
+  },
+
+  async deleteSimulatorAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      const account = await prisma.simulatorAccount.findFirst({ where: { id: req.params.simulatorId, deletedAt: null }, select: { id: true, username: true } });
+      if (!account) throw AppError.notFound("Simulator account not found");
+      await prisma.simulatorAccount.update({ where: { id: account.id }, data: { deletedAt: new Date() } });
+      await auditService.record("ADMIN_ACTION", { userId: req.user!.sub, metadata: { action: "SIMULATOR_ACCOUNT_DELETED", simulatorAccountId: account.id, username: account.username } });
+      return ok(res, { deleted: true });
+    } catch (error) { next(error); }
+  },
+
+  async listUserPlanGrants(req: Request, res: Response, next: NextFunction) {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: req.params.userId },
+        select: { id: true, username: true, fullName: true, displayName: true, subscriptionTier: true, isAdmin: true },
+      });
+      if (!user) throw AppError.notFound("MAX user not found");
+      const grants = await prisma.adminPlanGrant.findMany({
+        where: { userId: user.id },
+        include: { grantedBy: { select: { username: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      });
+      return ok(res, { user, grants: grants.map((grant) => ({
+        id: grant.id, tier: grant.tier, reason: grant.reason, startsAt: grant.startsAt,
+        expiresAt: grant.expiresAt, revokedAt: grant.revokedAt, createdAt: grant.createdAt,
+        grantedBy: grant.grantedBy?.username ?? null,
+        active: !grant.revokedAt && grant.startsAt <= new Date() && (!grant.expiresAt || grant.expiresAt > new Date()),
+      })) });
+    } catch (error) { next(error); }
+  },
+
+  async grantUserPlan(req: Request, res: Response, next: NextFunction) {
+    try {
+      const actorId = req.user!.sub;
+      const targetId = req.params.userId;
+      const tier = String(req.body.tier || "").toUpperCase();
+      if (!Object.prototype.hasOwnProperty.call(MAX_PLAN_CATALOG, tier)) throw AppError.badRequest("Choose a valid MAX plan");
+      if (tier === "FREE") throw AppError.badRequest("Use plan reset to remove paid access; FREE is not a paid grant");
+      const target = await prisma.user.findUnique({ where: { id: targetId }, select: { id: true, username: true, status: true } });
+      if (!target) throw AppError.notFound("MAX user not found");
+      if (target.status !== "ACTIVE") throw AppError.badRequest("Inactive accounts cannot receive plan grants");
+      const expiresAt = req.body.expiresAt ? new Date(req.body.expiresAt) : null;
+      if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) throw AppError.badRequest("Plan expiry must be a future date");
+      const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 500) : null;
+      const grant = await prisma.adminPlanGrant.create({
+        data: { userId: target.id, grantedById: actorId, tier: tier as keyof typeof MAX_PLAN_CATALOG, expiresAt, reason },
+        include: { grantedBy: { select: { username: true } } },
+      });
+      await auditService.record("ADMIN_ACTION", { userId: target.id, metadata: {
+        actorId, action: "ADMIN_PLAN_GRANTED", tier, grantId: grant.id, expiresAt: expiresAt?.toISOString() ?? null, reason,
+      } });
+      return ok(res, { grant: { id: grant.id, tier: grant.tier, expiresAt: grant.expiresAt, reason, grantedBy: grant.grantedBy?.username ?? null } }, 201);
+    } catch (error) { next(error); }
+  },
+
+  async revokeUserPlanGrant(req: Request, res: Response, next: NextFunction) {
+    try {
+      const actorId = req.user!.sub;
+      const grant = await prisma.adminPlanGrant.findUnique({ where: { id: req.params.grantId } });
+      if (!grant || grant.userId !== req.params.userId) throw AppError.notFound("Plan grant not found");
+      if (grant.revokedAt) return ok(res, { revoked: true, alreadyRevoked: true });
+      await prisma.adminPlanGrant.update({ where: { id: grant.id }, data: { revokedAt: new Date() } });
+      await auditService.record("ADMIN_ACTION", { userId: grant.userId, metadata: {
+        actorId, action: "ADMIN_PLAN_REVOKED", tier: grant.tier, grantId: grant.id,
+      } });
+      return ok(res, { revoked: true });
     } catch (error) { next(error); }
   },
 

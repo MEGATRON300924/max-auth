@@ -137,8 +137,9 @@ export const subscriptionController = {
   async me(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.sub;
-      const [user, subscription] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true } }),
+      const now = new Date();
+      const [user, subscription, adminGrant] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true, isAdmin: true } }),
         prisma.subscription.findFirst({
           where: { userId, environment: "LIVE" },
           orderBy: { createdAt: "desc" },
@@ -146,6 +147,11 @@ export const subscriptionController = {
             id: true, tier: true, billingInterval: true, status: true, provider: true,
             currentPeriodStart: true, currentPeriodEnd: true, cancelAtPeriodEnd: true
           }
+        }),
+        prisma.adminPlanGrant.findFirst({
+          where: { userId, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, tier: true, reason: true, startsAt: true, expiresAt: true }
         })
       ]);
       if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
@@ -157,11 +163,15 @@ export const subscriptionController = {
         (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
       const tier = user.username.toLowerCase() === "zionopaaje"
         ? "ONE"
-        : subscriptionIsEntitled
-          ? subscription!.tier
-          : subscription && user.subscriptionTier === subscription.tier
-            ? "FREE"
-            : user.subscriptionTier;
+        : adminGrant
+          ? adminGrant.tier
+          : user.isAdmin
+            ? "ONE"
+            : subscriptionIsEntitled
+            ? subscription!.tier
+            : subscription && user.subscriptionTier === subscription.tier
+              ? "FREE"
+              : user.subscriptionTier;
       const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
@@ -175,6 +185,11 @@ export const subscriptionController = {
           currentPeriodStart: subscription.currentPeriodStart,
           currentPeriodEnd: subscription.currentPeriodEnd,
           cancelAtPeriodEnd: subscription.cancelAtPeriodEnd
+        } : null,
+        adminGrant: adminGrant ? {
+          id: adminGrant.id, tier: adminGrant.tier, reason: adminGrant.reason,
+          startsAt: adminGrant.startsAt, expiresAt: adminGrant.expiresAt,
+          source: "ADMIN"
         } : null
       });
     } catch (error) { next(error); }

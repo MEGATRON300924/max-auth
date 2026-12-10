@@ -35,6 +35,28 @@ router.post("/broadcasts", canBroadcast, validate(z.object({ body: z.object({ ti
  *     tags: [Admin]
  *     summary: List/search users (paginated)
  */
+
+const simulatorCreateSchema = z.object({ body: z.object({
+  username: z.string().trim().toLowerCase().min(3).max(32).regex(/^[a-z0-9_.]+$/),
+  fullName: z.string().trim().min(1).max(128),
+  displayName: z.string().trim().max(64).optional(),
+  planTier: z.enum(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]).optional(),
+  expiresAt: z.string().datetime().optional(),
+  configuration: z.record(z.string(), z.unknown()).optional(),
+}) });
+const simulatorUpdateSchema = z.object({ body: z.object({
+  fullName: z.string().trim().min(1).max(128).optional(),
+  displayName: z.string().trim().max(64).nullable().optional(),
+  planTier: z.enum(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]).optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+  configuration: z.record(z.string(), z.unknown()).optional(),
+}).refine((body) => Object.keys(body).length > 0, "At least one field is required") });
+router.get("/simulator/accounts", canManageUsers, adminManagementController.listSimulatorAccounts);
+router.get("/simulator/accounts/:simulatorId", canManageUsers, adminManagementController.getSimulatorAccount);
+router.post("/simulator/accounts", canManageUsers, validate(simulatorCreateSchema), adminManagementController.createSimulatorAccount);
+router.patch("/simulator/accounts/:simulatorId", canManageUsers, validate(simulatorUpdateSchema), adminManagementController.updateSimulatorAccount);
+router.delete("/simulator/accounts/:simulatorId", canManageUsers, adminManagementController.deleteSimulatorAccount);
+
 router.get("/users", canManageUsers, adminController.listUsers);
 
 /**
@@ -45,6 +67,16 @@ router.get("/users", canManageUsers, adminController.listUsers);
  *     summary: Get a single user by ID
  */
 router.get("/users/:userId", canManageUsers, adminController.getUser);
+
+const adminPlanGrantSchema = z.object({ body: z.object({
+  tier: z.enum(["STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]),
+  expiresAt: z.string().datetime().optional(),
+  reason: z.string().trim().max(500).optional(),
+}) });
+router.get("/users/:userId/plan-grants", canManageUsers, adminManagementController.listUserPlanGrants);
+router.post("/users/:userId/plan-grants", canManageUsers, validate(adminPlanGrantSchema), adminManagementController.grantUserPlan);
+router.delete("/users/:userId/plan-grants/:grantId", canManageUsers, adminManagementController.revokeUserPlanGrant);
+
 
 /**
  * @openapi
