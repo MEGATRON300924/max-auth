@@ -61,12 +61,20 @@ export const adminManagementController = {
       if (role === "SUPER_ADMIN" && !fullAccess) throw AppError.badRequest("The Super Admin role requires full access");
       const record = await prisma.$transaction(async (tx) => {
         await tx.user.update({ where: { id: target.id }, data: { isAdmin: true } });
-        return tx.adminAccess.upsert({
+        const administrator = await tx.adminAccess.upsert({
           where: { userId: target.id },
           create: { userId: target.id, grantedById: actorId, role: fullAccess ? "SUPER_ADMIN" : role, permissions: fullAccess ? [] : permissions, fullAccess, isActive: true },
           update: { grantedById: actorId, role: fullAccess ? "SUPER_ADMIN" : role, permissions: fullAccess ? [] : permissions, fullAccess, isActive: true },
           include: { user: { select: { id: true, username: true, fullName: true, displayName: true, email: true } } },
         });
+        const activeGrant = await tx.adminPlanGrant.findFirst({
+          where: { userId: target.id, revokedAt: null, startsAt: { lte: new Date() }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+          select: { id: true },
+        });
+        if (!activeGrant) await tx.adminPlanGrant.create({
+          data: { userId: target.id, grantedById: actorId, tier: "ONE", reason: "Default administrator entitlement" },
+        });
+        return administrator;
       });
       await auditService.record("ADMIN_ACTION", { userId: target.id, metadata: { actorId, action: "ADMIN_ACCESS_GRANTED", role, permissions, fullAccess } });
       return ok(res, { administrator: safeAdmin(record) });
@@ -89,6 +97,7 @@ export const adminManagementController = {
         await prisma.$transaction([
           prisma.adminAccess.update({ where: { userId: targetId }, data: { isActive: false } }),
           prisma.user.update({ where: { id: targetId }, data: { isAdmin: false } }),
+          prisma.adminPlanGrant.updateMany({ where: { userId: targetId, reason: "Default administrator entitlement", revokedAt: null }, data: { revokedAt: new Date() } }),
         ]);
         await auditService.record("ADMIN_ACTION", { userId: targetId, metadata: { actorId, action: "ADMIN_ACCESS_REVOKED" } });
         return ok(res, { revoked: true });
@@ -104,6 +113,13 @@ export const adminManagementController = {
         where: { userId: targetId },
         data: { role: fullAccess ? "SUPER_ADMIN" : nextRole, permissions: fullAccess ? [] : permissions, fullAccess, isActive: true },
         include: { user: { select: { id: true, username: true, fullName: true, displayName: true, email: true } } },
+      });
+      const activeGrant = await prisma.adminPlanGrant.findFirst({
+        where: { userId: targetId, revokedAt: null, startsAt: { lte: new Date() }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        select: { id: true },
+      });
+      if (!activeGrant) await prisma.adminPlanGrant.create({
+        data: { userId: targetId, grantedById: actorId, tier: "ONE", reason: "Default administrator entitlement" },
       });
       await auditService.record("ADMIN_ACTION", { userId: targetId, metadata: { actorId, action: "ADMIN_ACCESS_UPDATED", role: updated.role, permissions: updated.permissions, fullAccess } });
       return ok(res, { administrator: safeAdmin(updated) });
