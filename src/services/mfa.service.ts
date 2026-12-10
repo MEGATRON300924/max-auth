@@ -131,11 +131,11 @@ export const mfaService = {
     for (const record of records) {
       if (!record.secretEncrypted || !isLegacyEncryptedSecret(record.secretEncrypted)) continue;
       const plaintext = decryptSecret(record.secretEncrypted);
-      await prisma.twoFactorAuth.update({
-        where: { userId: record.userId },
+      const result = await prisma.twoFactorAuth.updateMany({
+        where: { userId: record.userId, secretEncrypted: record.secretEncrypted },
         data: { secretEncrypted: encryptSecret(plaintext) },
       });
-      migrated += 1;
+      migrated += result.count;
     }
     return { scanned: records.length, migrated };
   },
