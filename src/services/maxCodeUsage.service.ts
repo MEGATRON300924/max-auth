@@ -34,8 +34,10 @@ async function resolveEntitlement(userId: string) {
   ]);
   if (!user || user.status !== "ACTIVE") throw AppError.notFound("Active MAX Auth account not found.", "ACTIVE_USER_NOT_FOUND");
 
-  const baseTier = adminGrant?.tier ?? (user.username.toLowerCase() === "zionopaaje" || user.isAdmin ? "ONE" : subscription?.tier ?? user.subscriptionTier);
-  const basePeriodValid = !subscription?.currentPeriodEnd || subscription.currentPeriodEnd > now;
+  const subscriptionPeriodValid = !!subscription && (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > now);
+  const subscriptionEntitled = !!subscription && subscriptionPeriodValid && (subscription.status !== "PAST_DUE" || (!!subscription.currentPeriodEnd && subscription.currentPeriodEnd > now));
+  const baseTier = adminGrant?.tier ?? (user.username.toLowerCase() === "zionopaaje" || user.isAdmin ? "ONE" : subscriptionEntitled ? subscription!.tier : "FREE");
+  const basePeriodValid = subscriptionEntitled;
   if (baseTier === "ONE") {
     const window = monthlyWindow();
     return { enabled: true, source: "MAX_ONE_INCLUDED" as Source, allowance: env.MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE, ...window };
@@ -45,7 +47,7 @@ async function resolveEntitlement(userId: string) {
       const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
       return { enabled: true, source: "STANDALONE" as Source, allowance: env.MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE, ...window };
     }
-    const baseSubscriptionIsValid = !!subscription && basePeriodValid && ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"].includes(subscription.status);
+    const baseSubscriptionIsValid = basePeriodValid && ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"].includes(subscription!.status);
     const hasAdminBaseGrant = !!adminGrant && eligibleAddonTiers.has(String(adminGrant.tier));
     if (codeSubscription.purchaseSource === "ADDON" && (baseSubscriptionIsValid || hasAdminBaseGrant) && eligibleAddonTiers.has(String(baseTier))) {
       const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
