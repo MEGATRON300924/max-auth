@@ -46,6 +46,16 @@ router.get("/users", canManageUsers, adminController.listUsers);
  */
 router.get("/users/:userId", canManageUsers, adminController.getUser);
 
+const adminPlanGrantSchema = z.object({ body: z.object({
+  tier: z.enum(["STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]),
+  expiresAt: z.string().datetime().optional(),
+  reason: z.string().trim().max(500).optional(),
+}) });
+router.get("/users/:userId/plan-grants", canManageUsers, adminManagementController.listUserPlanGrants);
+router.post("/users/:userId/plan-grants", canManageUsers, validate(adminPlanGrantSchema), adminManagementController.grantUserPlan);
+router.delete("/users/:userId/plan-grants/:grantId", canManageUsers, adminManagementController.revokeUserPlanGrant);
+
+
 /**
  * @openapi
  * /admin/users/{userId}/suspend:
