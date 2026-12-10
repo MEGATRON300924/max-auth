@@ -915,6 +915,24 @@ model Subscription {
   @@map("subscriptions")
 }
 
+model SimulatorAccount {
+  id          String   @id @default(uuid()) @db.Uuid
+  username    String   @unique @db.VarChar(32)
+  fullName    String   @map("full_name") @db.VarChar(128)
+  displayName String?  @map("display_name") @db.VarChar(64)
+  planTier    SubscriptionTier @default(FREE) @map("plan_tier")
+  configuration Json @default("{}")
+  createdById String @map("created_by_id") @db.Uuid
+  createdBy   User @relation("SimulatorAccountCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  expiresAt   DateTime? @map("expires_at")
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  @@index([createdById, createdAt])
+  @@index([expiresAt])
+  @@map("simulator_accounts")
+}
+
 model AdminPlanGrant {
   id          String   @id @default(uuid()) @db.Uuid
   userId      String   @map("user_id") @db.Uuid
