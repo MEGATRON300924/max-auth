@@ -45,7 +45,9 @@ async function resolveEntitlement(userId: string) {
       const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
       return { enabled: true, source: "STANDALONE" as Source, allowance: env.MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE, ...window };
     }
-    if (codeSubscription.purchaseSource === "ADDON" && basePeriodValid && eligibleAddonTiers.has(String(baseTier))) {
+    const baseSubscriptionIsValid = !!subscription && basePeriodValid && ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"].includes(subscription.status);
+    const hasAdminBaseGrant = !!adminGrant && eligibleAddonTiers.has(String(adminGrant.tier));
+    if (codeSubscription.purchaseSource === "ADDON" && (baseSubscriptionIsValid || hasAdminBaseGrant) && eligibleAddonTiers.has(String(baseTier))) {
       const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
       return { enabled: true, source: "ADDON" as Source, allowance: env.MAX_CODE_ADDON_MONTHLY_ALLOWANCE, ...window };
     }
@@ -66,7 +68,7 @@ async function ensurePeriod(userId: string, entitlement: Exclude<Awaited<ReturnT
     update: {
       periodEnd: entitlement.periodEnd,
       purchaseSource: entitlement.source,
-      allowance: entitlement.allowance
+      // The allowance is snapshotted for the billing period; configuration changes apply next period.
     }
   });
 }
@@ -117,7 +119,8 @@ export const maxCodeUsageService = {
     return prisma.$transaction(async (tx) => {
       const event = await tx.maxCodeUsageEvent.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
       if (!event || event.status !== "CONSUMED") return { released: false, reason: "NOT_CONSUMED" };
-      await tx.maxCodeUsageEvent.update({ where: { id: event.id }, data: { status: "REFUNDED_SYSTEM_ERROR" } });
+      const marked = await tx.maxCodeUsageEvent.updateMany({ where: { id: event.id, status: "CONSUMED" }, data: { status: "REFUNDED_SYSTEM_ERROR" } });
+      if (marked.count !== 1) return { released: false, reason: "ALREADY_SETTLED" };
       await tx.maxCodeUsagePeriod.update({ where: { id: event.periodId }, data: { usedRequests: { decrement: 1 } } });
       return { released: true };
     });
