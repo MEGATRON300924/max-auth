@@ -39,7 +39,7 @@ async function resolveEntitlement(userId: string): Promise<Entitlement> {
 
   const subscriptionPeriodValid = !!subscription && (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > now);
   const subscriptionEntitled = !!subscription && subscriptionPeriodValid && (subscription.status !== "PAST_DUE" || (!!subscription.currentPeriodEnd && subscription.currentPeriodEnd > now));
-  const baseTier = adminGrant?.tier ?? (user.username.toLowerCase() === "zionopaaje" || user.isAdmin ? "ONE" : subscriptionEntitled ? subscription!.tier : "FREE");
+  const baseTier = adminGrant?.tier ?? (user.username.toLowerCase() === "zionopaaje" ? "ONE" : subscriptionEntitled ? subscription!.tier : "FREE");
   const basePeriodValid = subscriptionEntitled;
   if (baseTier === "ONE") {
     const window = monthlyWindow();
