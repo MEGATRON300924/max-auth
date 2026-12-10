@@ -43,17 +43,21 @@ describe("MFA encryption key migration", () => {
   it("re-encrypts legacy MFA secrets with the dedicated key and skips migrated rows", async () => {
     const legacy = encryptLegacy("JBSWY3DPEHPK3PXP");
     const alreadyMigrated = "v2.already.migrated.placeholder";
-    twoFactorAuth.findMany.mockResolvedValue([
-      { userId: "user-legacy", secretEncrypted: legacy },
-      { userId: "user-v2", secretEncrypted: alreadyMigrated },
-    ]);
+    twoFactorAuth.findMany
+      .mockResolvedValueOnce([
+        { userId: "user-legacy", secretEncrypted: legacy },
+        { userId: "user-v2", secretEncrypted: alreadyMigrated },
+      ])
+      .mockResolvedValueOnce([
+        { userId: "user-v2", secretEncrypted: alreadyMigrated },
+      ]);
     twoFactorAuth.updateMany.mockImplementation(async ({ where, data }) => ({
       count: where.userId === "user-legacy" && data.secretEncrypted ? 1 : 0,
     }));
 
     const result = await mfaService.migrateEncryptionKey();
 
-    expect(result).toEqual({ scanned: 2, migrated: 1 });
+    expect(result).toEqual({ scanned: 2, migrated: 1, remainingLegacy: 0 });
     expect(twoFactorAuth.updateMany).toHaveBeenCalledTimes(1);
     const update = twoFactorAuth.updateMany.mock.calls[0][0];
     expect(update.where).toEqual({ userId: "user-legacy", secretEncrypted: legacy });
