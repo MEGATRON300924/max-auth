@@ -148,7 +148,17 @@ For add-ons, do not assume Paystack or AgentOS supports attaching an independent
 - Expired, canceled or unpaid subscriptions cannot retain access beyond the paid period.
 - Tests cover all purchase sources, provider lifecycle and eligibility transitions.
 
-## 11. Open configuration gates
+## 11. Approved monthly usage allowances
+
+- Standalone Max Code: 500 requests per month.
+- Max Code add-on: 100 requests per month.
+- Max One included entitlement: 1,000 requests per month.
+- Usage is counted separately from ordinary MAX Chat messages.
+- Usage periods follow an active Max Code subscription billing period; Max One included access uses a UTC calendar month.
+- Unused requests do not roll over. A trusted MAX service can release a consumed request only when the request failed due to a MAX system error.
+- Limits are configured through `MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE` (500), `MAX_CODE_ADDON_MONTHLY_ALLOWANCE` (100), and `MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE` (1000).
+
+## 12. Open configuration gates
 
 - Numeric monthly allowance for standalone.
 - Numeric monthly allowance for add-on.
