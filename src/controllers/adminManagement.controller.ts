@@ -5,6 +5,7 @@ import { ok } from "../utils/response";
 import { mailService } from "../services/mail.service";
 import { auditService } from "../services/audit.service";
 import { env } from "../config/env";
+import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import type { AdminPermission } from "../middleware/requireAdminPermission";
 import { createHash, randomBytes } from "crypto";
 
@@ -106,6 +107,66 @@ export const adminManagementController = {
       });
       await auditService.record("ADMIN_ACTION", { userId: targetId, metadata: { actorId, action: "ADMIN_ACCESS_UPDATED", role: updated.role, permissions: updated.permissions, fullAccess } });
       return ok(res, { administrator: safeAdmin(updated) });
+    } catch (error) { next(error); }
+  },
+
+  async listUserPlanGrants(req: Request, res: Response, next: NextFunction) {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: req.params.userId },
+        select: { id: true, username: true, fullName: true, displayName: true, subscriptionTier: true, isAdmin: true },
+      });
+      if (!user) throw AppError.notFound("MAX user not found");
+      const grants = await prisma.adminPlanGrant.findMany({
+        where: { userId: user.id },
+        include: { grantedBy: { select: { username: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      });
+      return ok(res, { user, grants: grants.map((grant) => ({
+        id: grant.id, tier: grant.tier, reason: grant.reason, startsAt: grant.startsAt,
+        expiresAt: grant.expiresAt, revokedAt: grant.revokedAt, createdAt: grant.createdAt,
+        grantedBy: grant.grantedBy?.username ?? null,
+        active: !grant.revokedAt && grant.startsAt <= new Date() && (!grant.expiresAt || grant.expiresAt > new Date()),
+      })) });
+    } catch (error) { next(error); }
+  },
+
+  async grantUserPlan(req: Request, res: Response, next: NextFunction) {
+    try {
+      const actorId = req.user!.sub;
+      const targetId = req.params.userId;
+      const tier = String(req.body.tier || "").toUpperCase();
+      if (!Object.prototype.hasOwnProperty.call(MAX_PLAN_CATALOG, tier)) throw AppError.badRequest("Choose a valid MAX plan");
+      if (tier === "FREE") throw AppError.badRequest("Use plan reset to remove paid access; FREE is not a paid grant");
+      const target = await prisma.user.findUnique({ where: { id: targetId }, select: { id: true, username: true, status: true } });
+      if (!target) throw AppError.notFound("MAX user not found");
+      if (target.status !== "ACTIVE") throw AppError.badRequest("Inactive accounts cannot receive plan grants");
+      const expiresAt = req.body.expiresAt ? new Date(req.body.expiresAt) : null;
+      if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) throw AppError.badRequest("Plan expiry must be a future date");
+      const reason = typeof req.body.reason === "string" ? req.body.reason.trim().slice(0, 500) : null;
+      const grant = await prisma.adminPlanGrant.create({
+        data: { userId: target.id, grantedById: actorId, tier: tier as keyof typeof MAX_PLAN_CATALOG, expiresAt, reason },
+        include: { grantedBy: { select: { username: true } } },
+      });
+      await auditService.record("ADMIN_ACTION", { userId: target.id, metadata: {
+        actorId, action: "ADMIN_PLAN_GRANTED", tier, grantId: grant.id, expiresAt: expiresAt?.toISOString() ?? null, reason,
+      } });
+      return ok(res, { grant: { id: grant.id, tier: grant.tier, expiresAt: grant.expiresAt, reason, grantedBy: grant.grantedBy?.username ?? null } }, 201);
+    } catch (error) { next(error); }
+  },
+
+  async revokeUserPlanGrant(req: Request, res: Response, next: NextFunction) {
+    try {
+      const actorId = req.user!.sub;
+      const grant = await prisma.adminPlanGrant.findUnique({ where: { id: req.params.grantId } });
+      if (!grant || grant.userId !== req.params.userId) throw AppError.notFound("Plan grant not found");
+      if (grant.revokedAt) return ok(res, { revoked: true, alreadyRevoked: true });
+      await prisma.adminPlanGrant.update({ where: { id: grant.id }, data: { revokedAt: new Date() } });
+      await auditService.record("ADMIN_ACTION", { userId: grant.userId, metadata: {
+        actorId, action: "ADMIN_PLAN_REVOKED", tier: grant.tier, grantId: grant.id,
+      } });
+      return ok(res, { revoked: true });
     } catch (error) { next(error); }
   },
 
