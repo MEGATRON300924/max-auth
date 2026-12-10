@@ -352,6 +352,11 @@ router.patch("/users/:userId/google/tasks/:taskId", internalGoogleController.upd
 router.delete("/users/:userId/google/tasks/:taskId", internalGoogleController.deleteTask);
 
 router.get("/users/:userId/google/contacts", internalGoogleController.contacts);
+router.get("/users/:userId/google/contacts/search", internalGoogleController.searchContacts);
+router.get("/users/:userId/google/contacts/contact", internalGoogleController.getContact);
+router.post("/users/:userId/google/contacts", internalGoogleController.createContact);
+router.patch("/users/:userId/google/contacts/contact", internalGoogleController.updateContact);
+router.delete("/users/:userId/google/contacts/contact", internalGoogleController.deleteContact);
 
 router.get("/users/:userId/google/youtube/channels", internalGoogleController.youtubeChannels);
 router.get("/users/:userId/google/youtube/subscriptions", internalGoogleController.youtubeSubscriptions);
