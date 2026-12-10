@@ -52,6 +52,7 @@ const simulatorUpdateSchema = z.object({ body: z.object({
   configuration: z.record(z.string(), z.unknown()).optional(),
 }).refine((body) => Object.keys(body).length > 0, "At least one field is required") });
 router.get("/simulator/accounts", canManageUsers, adminManagementController.listSimulatorAccounts);
+router.get("/simulator/accounts/:simulatorId", canManageUsers, adminManagementController.getSimulatorAccount);
 router.post("/simulator/accounts", canManageUsers, validate(simulatorCreateSchema), adminManagementController.createSimulatorAccount);
 router.patch("/simulator/accounts/:simulatorId", canManageUsers, validate(simulatorUpdateSchema), adminManagementController.updateSimulatorAccount);
 router.delete("/simulator/accounts/:simulatorId", canManageUsers, adminManagementController.deleteSimulatorAccount);
