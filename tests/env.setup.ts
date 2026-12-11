@@ -16,3 +16,8 @@ process.env.CSRF_SECRET = process.env.CSRF_SECRET || "test_csrf_secret_test_csrf
 
 process.env.PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || "test_paystack_secret_key_for_signature_tests";
 process.env.PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET || "whsec_test_signing_secret_for_signature_tests";
+
+process.env.SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID || "test-spotify-client";
+process.env.SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET || "test-spotify-secret";
+process.env.SPOTIFY_REDIRECT_URI = process.env.SPOTIFY_REDIRECT_URI || "https://auth.example.test/api/v1/connected-accounts/spotify/callback";
+process.env.SPOTIFY_TOKEN_ENCRYPTION_KEY = process.env.SPOTIFY_TOKEN_ENCRYPTION_KEY || "test-spotify-encryption-key";
