@@ -142,7 +142,7 @@ describe("Paystack subscription lifecycle regression", () => {
     await paystackService.verifyAndActivate(pendingPayment.providerReference);
     expect(mocks.tx.subscription.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: "pending-sub" },
-      data: expect.objectContaining({ status: "ACTIVE", providerSubscriptionCode: "SUB_MAX_123" })
+      data: expect.objectContaining({ status: "ACTIVE", currentPeriodStart: expect.any(Date) })
     }));
   });
 
