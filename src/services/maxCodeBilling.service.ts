@@ -211,8 +211,13 @@ export const maxCodeBillingService = {
         if (!response.ok || !payload.status || payment?.reference !== initial.providerReference ||
             payment.status !== "success" || payment.amount !== initial.amountMinor ||
             payment.currency !== initial.currency || payment.metadata?.maxCodeSubscriptionId !== initial.id ||
-            payment.metadata?.userId !== initial.userId) {
+            payment.metadata?.userId !== initial.userId ||
+            (payment.plan?.plan_code && payment.plan.plan_code !== initial.providerPlanCode)) {
           fail("The Max Code Paystack payment did not match its pending subscription.", "MAX_CODE_PAYMENT_VERIFICATION_FAILED");
+        }
+        const initialUser = await prisma.user.findUnique({ where: { id: initial.userId }, select: { email: true } });
+        if (!initialUser || (payment.customer?.email && payment.customer.email.toLowerCase() !== initialUser.email.toLowerCase())) {
+          fail("The Max Code Paystack payment customer did not match the MAX account.", "MAX_CODE_PAYMENT_VERIFICATION_FAILED");
         }
         const paidAt = payment.paid_at ? new Date(payment.paid_at) : new Date();
         const nextEnd = payment.subscription?.next_payment_date ? new Date(payment.subscription.next_payment_date) : new Date(paidAt);
@@ -265,7 +270,8 @@ export const maxCodeBillingService = {
           payment.amount !== recurring.amountMinor || payment.currency !== recurring.currency ||
           remote?.subscription_code !== code || remote.amount !== recurring.amountMinor ||
           remote.plan?.plan_code !== recurring.providerPlanCode ||
-          (recurring.providerCustomerCode && remote.customer?.customer_code !== recurring.providerCustomerCode)) {
+          (recurring.providerCustomerCode && remote.customer?.customer_code !== recurring.providerCustomerCode) ||
+          (payment.customer?.customer_code && remote.customer?.customer_code && payment.customer.customer_code !== remote.customer.customer_code)) {
         fail("The recurring Max Code payment or Paystack subscription did not match the stored product.", "MAX_CODE_RENEWAL_VERIFICATION_FAILED");
       }
       const paidAt = payment.paid_at ? new Date(payment.paid_at) : new Date();
