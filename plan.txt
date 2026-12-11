@@ -407,3 +407,13 @@ MAX Auth Google Contacts expansion (2026-12-10): Added People API contact search
 - Admin API routes: `/admin/users/:userId/plan-grants` (GET/POST), `/admin/users/:userId/plan-grants/:grantId` (DELETE), and `/admin/simulator/accounts` (GET/POST), `/admin/simulator/accounts/:simulatorId` (PATCH/DELETE).
 - This is a backend foundation only. MAX Chat simulator UI, simulator session issuance/identity resolution, mock integration routing, isolated conversation storage and automatic 24-hour conversation cleanup still require companion implementation and end-to-end testing. Do not advertise simulator accounts as usable chat identities until those pieces are deployed.
 - Status: work in progress on `feat/admin-plan-grants-simulator`; migration, Prisma generation, typecheck, tests and CI are pending.
+
+
+## 2026-12-11 — Connected-account OAuth browser binding (Claude audit item 1)
+- Added a unique short-lived browser-binding secret to each connected-account OAuth start. MAX Auth stores only the SHA-256 hash in oauth_integration_states and sets the secret in a state-specific, host-only, HttpOnly, SameSite=Lax cookie (Secure in production).
+- Every provider callback now validates the cookie in constant time before claiming the OAuth state, exchanging the authorization code, or linking a provider identity: Google, YouTube Music, Spotify, Microsoft, Discord, GitHub, X, Instagram and TikTok.
+- A callback with no binding cookie, an incorrect cookie, or an older pending state created before this change is rejected. The user must restart that connection in the initiating browser.
+- Added additive migration 20261211130000_oauth_integration_browser_binding and a regression test asserting a callback without the cookie does not claim the state, call the provider, or link an account.
+- MAX Auth frontend API client already uses credentials: include; MAX Chat's server-to-server Google/Spotify data access paths are unchanged. The frontend companion PR documents that credentialed connect requests must be retained.
+- Backend PR #100 and frontend PR #62 are open. GitHub CI run 48734150205 (backend) passed TypeScript build, Jest security tests and dependency gates; run 48734156405 (frontend) passed Next.js build and dependency gates. The latest backend branch commit only adds the same helper file to the PR branch after the CI run; rerun CI on the updated head before merge.
+- Not merged or deployed. Do not apply the migration or deploy until the existing shared Prisma migration-ledger/release gate has been reviewed. No production secrets or OAuth client IDs were changed.
