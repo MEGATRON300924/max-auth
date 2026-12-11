@@ -177,7 +177,7 @@ describe("Paystack subscription lifecycle regression", () => {
   });
 
   it("revokes billing entitlement when Paystack disables the subscription", async () => {
-    mocks.prisma.subscription.findFirst.mockResolvedValue(activeSubscription);
+    mocks.prisma.subscription.findFirst.mockResolvedValue({ ...activeSubscription, currentPeriodEnd: new Date("2026-12-01T00:00:00.000Z") });
     fetchSpy.mockResolvedValueOnce(response({ status: "cancelled" }) as Response);
     await paystackService.handleWebhook({
       event: "subscription.disable",
