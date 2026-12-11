@@ -278,8 +278,7 @@ export const maxCodeBillingService = {
       const periodStart = typeof data.period_start === "string" ? new Date(data.period_start) : recurring.currentPeriodEnd || paidAt;
       const remoteStatus = String(remote.status || "").toLowerCase();
       const cancelPending = recurring.cancelAtPeriodEnd || ["non-renewing", "cancelled", "completed"].includes(remoteStatus);
-      const nextStatus = cancelPending ? (periodEnd > new Date() ? "CANCEL_AT_PERIOD_END" : "CANCELLED")
-        : remoteStatus === "attention" ? "PAST_DUE" : "ACTIVE";
+      const nextStatus = cancelPending ? (periodEnd > new Date() ? "CANCEL_AT_PERIOD_END" : "CANCELLED") : "ACTIVE";
 
       await prisma.$transaction(async (tx) => {
         const already = await tx.maxCodePayment.findUnique({ where: { providerReference: reference } });
@@ -306,28 +305,31 @@ export const maxCodeBillingService = {
       return;
     }
 
-    if (typeof code === "string") {
-      if (event.event === "subscription.not_renew") {
-        const sub = await prisma.maxCodeSubscription.findFirst({ where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: code } });
-        if (sub) {
-          const paidThrough = !!sub.currentPeriodEnd && sub.currentPeriodEnd > new Date();
-          await prisma.maxCodeSubscription.update({
-            where: { id: sub.id },
-            data: { status: paidThrough ? "CANCEL_AT_PERIOD_END" : "CANCELLED", cancelAtPeriodEnd: paidThrough }
-          });
-        }
-      }
-      if (event.event === "subscription.disable") await prisma.maxCodeSubscription.updateMany({
-        where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: code },
-        data: { status: "CANCELLED", cancelAtPeriodEnd: false }
+    if (typeof code === "string" && ["subscription.not_renew", "subscription.disable", "invoice.payment_failed"].includes(String(event.event))) {
+      const sub = await prisma.maxCodeSubscription.findFirst({
+        where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: code }
       });
-      if (event.event === "invoice.payment_failed") {
-        const sub = await prisma.maxCodeSubscription.findFirst({ where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: code } });
-        if (sub) await prisma.maxCodeSubscription.update({
-          where: { id: sub.id },
-          data: { status: sub.currentPeriodEnd && sub.currentPeriodEnd > new Date() ? "PAST_DUE" : "CANCELLED" }
-        });
-      }
+      if (!sub) return;
+      const invoiceStart = typeof data.period_start === "string" ? new Date(data.period_start) : null;
+      if (event.event === "invoice.payment_failed" && invoiceStart && sub.currentPeriodStart && invoiceStart <= sub.currentPeriodStart) return;
+      const key = mode === "TEST" ? env.PAYSTACK_TEST_SECRET_KEY : env.PAYSTACK_SECRET_KEY;
+      if (!key) throw AppError.conflict("Paystack credentials are not configured.", "PAYSTACK_NOT_CONFIGURED");
+      const response = await fetch("https://api.paystack.co/subscription/" + encodeURIComponent(code), {
+        headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(12000)
+      });
+      const payload = await response.json() as { status?: boolean; data?: { status?: string } };
+      if (!response.ok || !payload.status) fail("Paystack subscription state could not be reconciled.", "MAX_CODE_SUBSCRIPTION_STATE_UNAVAILABLE");
+      const remoteStatus = String(payload.data?.status || "").toLowerCase();
+      const paidThrough = !!sub.currentPeriodEnd && sub.currentPeriodEnd > new Date();
+      const nextStatus = remoteStatus === "active" ? "ACTIVE"
+        : remoteStatus === "attention" ? (paidThrough ? "PAST_DUE" : "CANCELLED")
+        : ["non-renewing", "cancelled", "completed"].includes(remoteStatus)
+          ? (paidThrough ? "CANCEL_AT_PERIOD_END" : "CANCELLED") : null;
+      if (!nextStatus) fail("Paystack returned an unrecognised Max Code subscription state.", "MAX_CODE_SUBSCRIPTION_STATE_UNAVAILABLE");
+      await prisma.maxCodeSubscription.update({
+        where: { id: sub.id },
+        data: { status: nextStatus, cancelAtPeriodEnd: nextStatus === "CANCEL_AT_PERIOD_END" }
+      });
     }
   },
 
