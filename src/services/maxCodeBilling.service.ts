@@ -104,8 +104,8 @@ export const maxCodeBillingService = {
         body: JSON.stringify({
           linkId, currency: "USD", buyerEmail: user.email, buyerName: user.fullName || user.username,
           description: product === "STANDALONE" ? "Max Code monthly subscription" : "Max Code monthly add-on",
-          successUrl: "https://api.max-ai.name.ng/subscription?maxCode=processing",
-          cancelUrl: "https://api.max-ai.name.ng/subscription?maxCode=cancelled",
+          successUrl: "https://myaccount.max-ai.name.ng/subscription?maxCode=processing",
+          cancelUrl: "https://myaccount.max-ai.name.ng/subscription?maxCode=cancelled",
           webhookUrl: "https://auth.max-ai.name.ng/api/v1/subscriptions/agentaos/webhook",
           metadata: { product: "MAX_CODE", maxCodeSubscriptionId: record.id, customerId: userId, purchaseSource: product },
           expiresIn: 1800, idempotencyKey: randomUUID()
