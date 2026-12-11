@@ -117,7 +117,7 @@ export const subscriptionController = {
       const webhookData = req.body?.data || {};
       const webhookReference = webhookData.reference;
       const webhookSubscriptionCode = webhookData.subscription?.subscription_code || webhookData.subscription_code;
-      const isMaxCodeCharge = webhookEvent === "charge.success"
+      const isMaxCodeEvent = ["charge.success", "invoice.update"].includes(String(webhookEvent))
         ? !!(await prisma.maxCodeSubscription.findFirst({
             where: {
               provider: "PAYSTACK", environment,
@@ -128,7 +128,7 @@ export const subscriptionController = {
             }
           }))
         : false;
-      if (!isMaxCodeCharge) await paystackService.handleWebhook(req.body, environment);
+      if (!isMaxCodeEvent) await paystackService.handleWebhook(req.body, environment);
       await maxCodeBillingService.handlePaystackWebhook(req.body, environment);
       const baseSubscriptionCode = req.body?.data?.subscription?.subscription_code || req.body?.data?.subscription_code;
       if (environment === "LIVE" && ["subscription.not_renew", "subscription.disable"].includes(String(webhookEvent)) && typeof baseSubscriptionCode === "string") {
