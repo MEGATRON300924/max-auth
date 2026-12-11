@@ -3,6 +3,7 @@ import { prisma } from "../database/prisma";
 import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
 import { maxCodeUsageService } from "./maxCodeUsage.service";
+import { resolveSubscriptionEntitlement } from "./subscriptionEntitlement.service";
 
 type Product = "STANDALONE" | "ADDON";
 type Mode = "LIVE" | "TEST";
@@ -24,14 +25,8 @@ async function getUser(userId: string) {
   if (!/^[A-Z]{2}$/.test(country)) throw AppError.conflict("Set your country in MAX Auth before purchasing Max Code.", "COUNTRY_NOT_SET");
   return { user, country };
 }
-async function baseTier(userId: string, username: string) {
-  if (username.toLowerCase() === "zionopaaje") return "ONE";
-  const now = new Date();
-  const [subscription, grant] = await Promise.all([
-    prisma.subscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }] }, orderBy: { createdAt: "desc" }, select: { tier: true } }),
-    prisma.adminPlanGrant.findFirst({ where: { userId, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: "desc" }, select: { tier: true } })
-  ]);
-  return String(grant?.tier || subscription?.tier || "FREE");
+async function baseTier(userId: string, _username: string) {
+  return (await resolveSubscriptionEntitlement(userId)).tier;
 }
 async function activate(id: string, subscriptionCode?: string | null, customerCode?: string | null, emailToken?: string | null, periodEnd?: Date | null) {
   const now = new Date();
