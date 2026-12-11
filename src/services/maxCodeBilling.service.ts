@@ -265,6 +265,11 @@ export const maxCodeBillingService = {
       const subscriptionPayload = await subscriptionResponse.json() as { status?: boolean; data?: any };
       const payment = paymentPayload.data;
       const remote = subscriptionPayload.data;
+      const recurringUser = await prisma.user.findUnique({ where: { id: recurring.userId }, select: { email: true, status: true } });
+      if (!recurringUser || recurringUser.status !== "ACTIVE" ||
+          (payment?.customer?.email && payment.customer.email.toLowerCase() !== recurringUser.email.toLowerCase())) {
+        fail("The recurring Max Code payment customer did not match the MAX account.", "MAX_CODE_PAYMENT_ACCOUNT_MISMATCH");
+      }
       if (!paymentResponse.ok || !paymentPayload.status || !subscriptionResponse.ok || !subscriptionPayload.status ||
           payment?.reference !== reference || payment.status !== "success" ||
           payment.amount !== recurring.amountMinor || payment.currency !== recurring.currency ||
