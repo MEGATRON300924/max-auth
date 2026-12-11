@@ -209,7 +209,17 @@ export const maxCodeBillingService = {
     }
     const subscriptionId = data.id;
     if (typeof subscriptionId !== "string") return;
-    const sub = await prisma.maxCodeSubscription.findFirst({ where: { provider: "AGENTAOS", providerSubscriptionCode: subscriptionId } });
+    const mode: Mode = data.livemode === true ? "LIVE" : "TEST";
+    let sub = await prisma.maxCodeSubscription.findFirst({ where: { provider: "AGENTAOS", environment: mode, providerSubscriptionCode: subscriptionId } });
+    if (!sub && event.type === "subscription.created" && typeof data.customer_email === "string") {
+      const user = await prisma.user.findUnique({ where: { email: data.customer_email }, select: { id: true } });
+      const source: Product | null = data.link_id === env.AGENTAOS_MAX_CODE_STANDALONE_LINK ? "STANDALONE"
+        : data.link_id === env.AGENTAOS_MAX_CODE_ADDON_LINK ? "ADDON" : null;
+      if (user && source) {
+        sub = await prisma.maxCodeSubscription.findFirst({ where: { userId: user.id, provider: "AGENTAOS", environment: mode, purchaseSource: source, status: { in: ["PENDING", "ACTIVE"] } }, orderBy: { createdAt: "desc" } });
+        if (sub) sub = await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { providerSubscriptionCode: subscriptionId, ...(typeof data.current_period_end === "string" ? { currentPeriodEnd: new Date(data.current_period_end) } : {}) } });
+      }
+    }
     if (!sub) return;
     if (event.type === "subscription.payment_failed") await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { status: "PAST_DUE" } });
     if (event.type === "subscription.canceled") await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { status: "CANCELLED", cancelAtPeriodEnd: false } });
