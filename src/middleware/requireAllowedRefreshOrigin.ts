@@ -15,6 +15,7 @@ export function requireAllowedRefreshOrigin(req: Request, _res: Response, next: 
     "https://max-ai.name.ng",
     "https://www.max-ai.name.ng",
     "https://api.max-ai.name.ng",
+    "https://myaccount.max-ai.name.ng",
     "https://auth.max-ai.name.ng",
     "https://developers.max-ai.name.ng",
     "https://home.max-ai.name.ng",
