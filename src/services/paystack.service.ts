@@ -536,9 +536,10 @@ export const paystackService = {
           where: { provider: "PAYSTACK", environment, providerSubscriptionCode: code }
         });
         if (existing) {
-          if (existing.userId !== user.id || existing.tier !== tier) {
-            throw AppError.conflict("The Paystack subscription does not match its linked MAX account and plan.", "SUBSCRIPTION_ACCOUNT_MISMATCH");
+          if (existing.userId !== user.id) {
+            throw AppError.conflict("The Paystack subscription is already linked to another MAX account.", "SUBSCRIPTION_ACCOUNT_MISMATCH");
           }
+          if (existing.tier !== tier) break;
           await prisma.subscription.update({
             where: { id: existing.id },
             data: {
