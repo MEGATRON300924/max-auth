@@ -111,7 +111,7 @@ export const subscriptionController = {
       if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
       if (!Buffer.isBuffer(req.rawBody)) return res.status(400).json({ success: false, error: { code: "PAYSTACK_RAW_BODY_REQUIRED", message: "The original webhook body is required." } });
       const audit = await paystackService.claimWebhookEvent(req.body, environment, req.rawBody);
-      if (!audit.claimed) return res.sendStatus(200);
+      if (!audit.claimed) return audit.status === "PROCESSED" ? res.sendStatus(200) : res.status(503).json({ success: false, error: { code: "PAYSTACK_WEBHOOK_PROCESSING", message: "A matching webhook delivery is still being processed. Retry shortly." } });
       try {
       const webhookEvent = req.body?.event;
       const webhookData = req.body?.data || {};
