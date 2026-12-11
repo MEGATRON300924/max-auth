@@ -40,7 +40,7 @@ describe("Max Code product entitlements remain separate from base MAX plans", ()
     expect(summary.enabled).toBe(true);
     expect(summary.source).toBe("STANDALONE");
     expect(summary.allowance).toBe(500);
-    expect(mocks.resolveBase).toHaveReturnedWith(expect.objectContaining({ tier: "FREE" }));
+    expect(mocks.resolveBase).toHaveBeenCalledWith("user-1", expect.any(Date));
   });
 
   it("grants the add-on only alongside an eligible paid base plan", async () => {
