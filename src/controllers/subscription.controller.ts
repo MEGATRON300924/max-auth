@@ -109,9 +109,19 @@ export const subscriptionController = {
       });
       if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
       const webhookEvent = req.body?.event;
-      const webhookReference = req.body?.data?.reference;
-      const isMaxCodeCharge = webhookEvent === "charge.success" && typeof webhookReference === "string"
-        ? !!(await prisma.maxCodeSubscription.findFirst({ where: { provider: "PAYSTACK", environment, providerReference: webhookReference } }))
+      const webhookData = req.body?.data || {};
+      const webhookReference = webhookData.reference;
+      const webhookSubscriptionCode = webhookData.subscription?.subscription_code || webhookData.subscription_code;
+      const isMaxCodeCharge = webhookEvent === "charge.success"
+        ? !!(await prisma.maxCodeSubscription.findFirst({
+            where: {
+              provider: "PAYSTACK", environment,
+              OR: [
+                ...(typeof webhookReference === "string" ? [{ providerReference: webhookReference }] : []),
+                ...(typeof webhookSubscriptionCode === "string" ? [{ providerSubscriptionCode: webhookSubscriptionCode }] : [])
+              ]
+            }
+          }))
         : false;
       if (!isMaxCodeCharge) await paystackService.handleWebhook(req.body, environment);
       await maxCodeBillingService.handlePaystackWebhook(req.body, environment);
