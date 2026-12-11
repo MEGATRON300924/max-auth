@@ -10,7 +10,7 @@ jest.doMock("../src/database/prisma", () => ({
     maxCodeUsagePeriod: { upsert: mocks.periodUpsert }
   }
 }));
-jest.mock("../src/services/subscriptionEntitlement.service", () => ({
+jest.doMock("../src/services/subscriptionEntitlement.service", () => ({
   resolveSubscriptionEntitlement: mocks.resolveBase
 }));
 
