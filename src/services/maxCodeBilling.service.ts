@@ -336,7 +336,7 @@ export const maxCodeBillingService = {
         : remoteStatus === "attention" ? (paidThrough ? "PAST_DUE" : "CANCELLED")
         : ["non-renewing", "cancelled", "completed"].includes(remoteStatus)
           ? (paidThrough ? "CANCEL_AT_PERIOD_END" : "CANCELLED") : null;
-      if (!nextStatus) fail("Paystack returned an unrecognised Max Code subscription state.", "MAX_CODE_SUBSCRIPTION_STATE_UNAVAILABLE");
+      if (nextStatus === null) throw AppError.conflict("Paystack returned an unrecognised Max Code subscription state.", "MAX_CODE_SUBSCRIPTION_STATE_UNAVAILABLE");
       await prisma.maxCodeSubscription.update({
         where: { id: sub.id },
         data: { status: nextStatus, cancelAtPeriodEnd: nextStatus === "CANCEL_AT_PERIOD_END" }
