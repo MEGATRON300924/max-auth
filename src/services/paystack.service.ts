@@ -159,7 +159,7 @@ function nextMonthlyPeriod(paidAt: Date, currentEnd?: Date | null) {
 export const paystackService = {
   async claimWebhookEvent(event: PaystackWebhookEvent, environment: BillingEnvironment, rawBody: Buffer) {
     const data = event.data ?? {};
-    const idempotencyKey = createHash("sha256").update(rawBody).digest("hex");
+    const idempotencyKey = createHash("sha256").update(environment + ".").update(rawBody).digest("hex");
     const subscriptionCode = data.subscription?.subscription_code || data.subscription_code;
     const transactionReference = data.reference || data.transaction?.reference;
     try {
