@@ -74,3 +74,5 @@ describe("Max Code product entitlements remain separate from base MAX plans", ()
     expect(mocks.codeSubscriptionFindFirst).not.toHaveBeenCalled();
   });
 });
+
+export {};
