@@ -62,6 +62,39 @@ describe("Paystack subscription lifecycle regression", () => {
 
   afterEach(() => fetchSpy.mockRestore());
 
+  it("deduplicates webhook retries using a durable, environment-scoped audit record", async () => {
+    const rawBody = Buffer.from('{"event":"charge.success","data":{"reference":"PAYSTACK_REF_123"}}');
+    mocks.prisma.paystackWebhookEvent.create.mockResolvedValue({ id: "webhook-1" });
+    const first = await paystackService.claimWebhookEvent({ event: "charge.success", data: { reference: "PAYSTACK_REF_123" } }, "LIVE", rawBody);
+    expect(first.claimed).toBe(true);
+
+    const uniqueError = Object.assign(new Error("unique"), { code: "P2002" });
+    mocks.prisma.paystackWebhookEvent.create.mockRejectedValue(uniqueError);
+    mocks.prisma.paystackWebhookEvent.findUnique.mockResolvedValue({
+      id: "webhook-1", status: "PROCESSED", updatedAt: new Date()
+    });
+    const duplicate = await paystackService.claimWebhookEvent({ event: "charge.success", data: { reference: "PAYSTACK_REF_123" } }, "LIVE", rawBody);
+    expect(duplicate.claimed).toBe(false);
+    expect(duplicate.status).toBe("PROCESSED");
+  });
+
+  it("applies a verified plan upgrade to an existing subscription record", async () => {
+    const upgradedPayment = { ...pendingPayment, tier: "ULTRA", amountMinor: 1000000 };
+    mocks.prisma.billingPayment.findUnique.mockResolvedValue(upgradedPayment);
+    mocks.prisma.user.findUnique.mockResolvedValue({ id: "user-1", email: "member@example.com" });
+    mocks.tx.subscription.findFirst.mockResolvedValue({ ...activeSubscription, tier: "PRO" });
+    fetchSpy.mockResolvedValueOnce(response({
+      ...transaction(upgradedPayment.providerReference),
+      amount: 1000000,
+      metadata: { userId: "user-1", planCode: "ULTRA" },
+      subscription_code: "SUB_MAX_123"
+    }) as Response);
+    await paystackService.verifyAndActivate(upgradedPayment.providerReference);
+    expect(mocks.tx.subscription.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ tier: "ULTRA", status: "ACTIVE" })
+    }));
+  });
+
   it("activates a verified first payment before subscription.create, then links the later event without reverting ACTIVE", async () => {
     fetchSpy.mockResolvedValueOnce(response(transaction(pendingPayment.providerReference)) as Response);
     await paystackService.verifyAndActivate(pendingPayment.providerReference);
