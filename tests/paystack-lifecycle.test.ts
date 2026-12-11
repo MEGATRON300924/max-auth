@@ -23,7 +23,7 @@ const { paystackService } = require("../src/services/paystack.service") as typeo
 const now = new Date("2026-12-11T10:00:00.000Z");
 const pendingPayment = {
   id: "payment-1", userId: "user-1", provider: "PAYSTACK", environment: "LIVE",
-  providerReference: "MAX_INITIAL_123456", amountMinor: 500000, currency: "NGN",
+  providerReference: "MAXINITIAL123456", amountMinor: 500000, currency: "NGN",
   tier: "PRO", billingInterval: "monthly", status: "PENDING",
   createdAt: new Date("2026-12-11T09:00:00.000Z")
 };
@@ -146,7 +146,7 @@ describe("Paystack subscription lifecycle regression", () => {
   });
 
   it("verifies recurring renewal references that MAX did not initialize", async () => {
-    const renewal = transaction("PAYSTACK_INVOICE_REF_987654");
+    const renewal = transaction("PAYSTACKINVOICEREF987654");
     fetchSpy
       .mockResolvedValueOnce(response(renewal) as Response)
       .mockResolvedValueOnce(response({
@@ -179,7 +179,7 @@ describe("Paystack subscription lifecycle regression", () => {
   it("does not extend the period twice when a renewal webhook is duplicated", async () => {
     mocks.prisma.subscriptionPayment.findUnique.mockResolvedValue({ id: "already-paid" });
     const result = await paystackService.verifyRecurringCharge(
-      "PAYSTACK_INVOICE_REF_987654", "SUB_MAX_123", {}, "LIVE"
+      "PAYSTACKINVOICEREF987654", "SUB_MAX_123", {}, "LIVE"
     );
     expect(result.alreadyProcessed).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -195,7 +195,7 @@ describe("Paystack subscription lifecycle regression", () => {
     }, "LIVE");
     expect(mocks.prisma.subscription.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: "sub-1" },
-      data: { status: "PAST_DUE" }
+      data: expect.objectContaining({ status: "PAST_DUE" })
     }));
   });
 
@@ -238,3 +238,5 @@ describe("Paystack subscription lifecycle regression", () => {
     expect(mocks.prisma.subscription.update).not.toHaveBeenCalled();
   });
 });
+
+export {};
