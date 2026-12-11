@@ -403,8 +403,10 @@ export const paystackService = {
       paystackRequest<PaystackTransaction>(`/transaction/verify/${encodeURIComponent(reference)}`, { method: "GET" }, environment),
       paystackRequest<PaystackSubscription>(`/subscription/${encodeURIComponent(subscriptionCode)}`, { method: "GET" }, environment)
     ]);
-    const expectedAmount = MAX_PLAN_CATALOG[subscription.tier as MaxPaidPlanCode].monthly.NGN * 100;
-    const expectedPlan = planCodes(environment)[subscription.tier as MaxPaidPlanCode];
+    const remoteTier = Object.entries(planCodes(environment)).find(([, value]) => value === remote.plan?.plan_code)?.[0] as MaxPaidPlanCode | undefined;
+    if (!remoteTier) throw AppError.conflict("The Paystack subscription is using an unrecognised MAX plan.", "PAYMENT_PLAN_MISMATCH");
+    const expectedAmount = MAX_PLAN_CATALOG[remoteTier].monthly.NGN * 100;
+    const expectedPlan = planCodes(environment)[remoteTier];
     if (verified.reference !== reference || verified.status !== "success" ||
         verified.currency !== "NGN" || verified.amount !== expectedAmount ||
         remote.subscription_code !== subscriptionCode || remote.amount !== expectedAmount ||
@@ -459,13 +461,13 @@ export const paystackService = {
           await tx.subscription.update({
             where: { id: latest.id },
             data: {
-              status, currentPeriodStart: paidAt, currentPeriodEnd: periodEnd,
+              tier: remoteTier, status, currentPeriodStart: paidAt, currentPeriodEnd: periodEnd,
               cancelAtPeriodEnd: cancellationPending,
               providerCustomerCode: remote.customer?.customer_code || latest.providerCustomerCode
             }
           });
           if (environment === "LIVE" && status !== "CANCELLED") {
-            await tx.user.update({ where: { id: latest.userId }, data: { subscriptionTier: latest.tier } });
+            await tx.user.update({ where: { id: latest.userId }, data: { subscriptionTier: remoteTier } });
           }
         }
       });
