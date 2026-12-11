@@ -922,6 +922,7 @@ model Subscription {
   @@index([userId, status])
   @@index([status, currentPeriodEnd])
   @@map("subscriptions")
+  payments                 SubscriptionPayment[]
 }
 
 model SimulatorAccount {
@@ -1151,4 +1152,43 @@ model MaxCodeUsageEvent {
   @@unique([userId, idempotencyKey])
   @@index([periodId, status])
   @@map("max_code_usage_events")
+}
+
+
+model SubscriptionPayment {
+  id                String   @id @default(uuid()) @db.Uuid
+  subscriptionId    String   @db.Uuid
+  subscription      Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  provider          String   @default("PAYSTACK") @db.VarChar(24)
+  environment       String   @default("LIVE") @db.VarChar(10)
+  providerReference String   @unique
+  amountMinor       Int
+  currency          String   @db.VarChar(3)
+  status            String   @default("SUCCESS") @db.VarChar(16)
+  paidAt            DateTime
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  createdAt         DateTime @default(now())
+  @@index([subscriptionId, paidAt])
+  @@index([environment, createdAt])
+  @@map("subscription_payments")
+}
+
+model PaystackWebhookEvent {
+  id                   String   @id @default(uuid()) @db.Uuid
+  environment           String   @db.VarChar(10)
+  idempotencyKey        String   @unique @db.VarChar(64)
+  eventType             String   @db.VarChar(64)
+  subscriptionCode      String?
+  transactionReference  String?
+  payload               Json
+  status                String   @default("PROCESSING") @db.VarChar(16)
+  attempts              Int      @default(1)
+  processedAt           DateTime?
+  lastError             String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  @@index([subscriptionCode, createdAt])
+  @@index([status, updatedAt])
+  @@map("paystack_webhook_events")
 }
