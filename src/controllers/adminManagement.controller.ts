@@ -8,6 +8,7 @@ import { env } from "../config/env";
 import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import type { AdminPermission } from "../middleware/requireAdminPermission";
 import { createHash, randomBytes } from "crypto";
+import { getPrimaryOwnerUserId } from "../security/primaryOwner";
 
 const PERMISSIONS: AdminPermission[] = [
   "user_management", "admin_management", "organisation_review", "beta_management",
