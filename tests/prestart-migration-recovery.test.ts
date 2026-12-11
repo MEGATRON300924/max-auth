@@ -1,7 +1,10 @@
-import {
+const {
   applyDatabaseConnectionLimit,
   usernameMigrationCanBeRolledBack,
-} from "../scripts/prestart-recovery";
+} = require("../scripts/prestart-recovery") as {
+  applyDatabaseConnectionLimit: (env: NodeJS.ProcessEnv, limit?: number) => void;
+  usernameMigrationCanBeRolledBack: (prisma: { $queryRaw: jest.Mock }) => Promise<boolean>;
+};
 
 describe("MAX Auth production migration recovery", () => {
   it("limits migration startup connections without increasing a stricter existing limit", () => {
