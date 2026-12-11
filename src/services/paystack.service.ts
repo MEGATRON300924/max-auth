@@ -293,7 +293,8 @@ export const paystackService = {
     if (!user || (verified.customer?.email && verified.customer.email.toLowerCase() !== user.email.toLowerCase())) {
       throw AppError.conflict("The verified payment customer does not match the MAX account.", "PAYMENT_ACCOUNT_MISMATCH");
     }
-    const expectedPlan = planCodes(environment)[payment.tier];
+    const expectedPlan = planCodes(environment)[payment.tier as MaxPaidPlanCode];
+    if (!expectedPlan) throw AppError.conflict("The payment references an unsupported MAX plan.", "PAYMENT_PLAN_MISMATCH");
     if (verified.plan?.plan_code && verified.plan.plan_code !== expectedPlan) {
       throw AppError.conflict("The verified payment used a different Paystack plan.", "PAYMENT_PLAN_MISMATCH");
     }
