@@ -29,6 +29,9 @@ jobs:
       - name: TypeScript build
         run: npm run build
 
+      - name: Lint source
+        run: npm run lint
+
       - name: Run security tests
         run: npm test
 
