@@ -1,4 +1,4 @@
-const mocks = jest.hoisted(() => {
+const mocks = (() => {
   const tx = {
     subscriptionPayment: { findUnique: jest.fn(), create: jest.fn() },
     subscription: { findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
@@ -17,9 +17,8 @@ const mocks = jest.hoisted(() => {
   return { prisma, tx };
 });
 
-jest.mock("../src/database/prisma", () => ({ prisma: mocks.prisma }));
-
-import { paystackService } from "../src/services/paystack.service";
+jest.doMock("../src/database/prisma", () => ({ prisma: mocks.prisma }));
+const { paystackService } = require("../src/services/paystack.service") as typeof import("../src/services/paystack.service");
 
 const now = new Date("2026-12-11T10:00:00.000Z");
 const pendingPayment = {
