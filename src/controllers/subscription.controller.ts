@@ -115,7 +115,7 @@ export const subscriptionController = {
       try {
       const webhookEvent = req.body?.event;
       const webhookData = req.body?.data || {};
-      const webhookReference = webhookData.reference;
+      const webhookReference = webhookData.reference || webhookData.transaction?.reference;
       const webhookSubscriptionCode = webhookData.subscription?.subscription_code || webhookData.subscription_code;
       const isMaxCodeEvent = ["charge.success", "invoice.update"].includes(String(webhookEvent))
         ? !!(await prisma.maxCodeSubscription.findFirst({
