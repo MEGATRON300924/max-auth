@@ -6,6 +6,7 @@ import { paystackService, identifyPaystackWebhookEnvironment } from "../services
 import { agentOsService, verifyAgentOsWebhook } from "../services/agentos.service";
 import { logger } from "../utils/logger";
 import { maxCodeBillingService } from "../services/maxCodeBilling.service";
+import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlement.service";
 
 export const subscriptionController = {
   async plans(req: Request, res: Response) {
@@ -108,11 +109,15 @@ export const subscriptionController = {
         legacySignature: req.get("x-paystack-signature") || undefined,
       });
       if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
+      if (!Buffer.isBuffer(req.rawBody)) return res.status(400).json({ success: false, error: { code: "PAYSTACK_RAW_BODY_REQUIRED", message: "The original webhook body is required." } });
+      const audit = await paystackService.claimWebhookEvent(req.body, environment, req.rawBody);
+      if (!audit.claimed) return audit.status === "PROCESSED" ? res.sendStatus(200) : res.status(503).json({ success: false, error: { code: "PAYSTACK_WEBHOOK_PROCESSING", message: "A matching webhook delivery is still being processed. Retry shortly." } });
+      try {
       const webhookEvent = req.body?.event;
       const webhookData = req.body?.data || {};
-      const webhookReference = webhookData.reference;
+      const webhookReference = webhookData.reference || webhookData.transaction?.reference;
       const webhookSubscriptionCode = webhookData.subscription?.subscription_code || webhookData.subscription_code;
-      const isMaxCodeCharge = webhookEvent === "charge.success"
+      const isMaxCodeEvent = ["charge.success", "invoice.update"].includes(String(webhookEvent))
         ? !!(await prisma.maxCodeSubscription.findFirst({
             where: {
               provider: "PAYSTACK", environment,
@@ -123,7 +128,7 @@ export const subscriptionController = {
             }
           }))
         : false;
-      if (!isMaxCodeCharge) await paystackService.handleWebhook(req.body, environment);
+      if (!isMaxCodeEvent) await paystackService.handleWebhook(req.body, environment);
       await maxCodeBillingService.handlePaystackWebhook(req.body, environment);
       const baseSubscriptionCode = req.body?.data?.subscription?.subscription_code || req.body?.data?.subscription_code;
       if (environment === "LIVE" && ["subscription.not_renew", "subscription.disable"].includes(String(webhookEvent)) && typeof baseSubscriptionCode === "string") {
@@ -133,7 +138,12 @@ export const subscriptionController = {
           if (addon) await maxCodeBillingService.cancel(base.userId, "ADDON");
         }
       }
+      await paystackService.completeWebhookEvent(audit.id);
       return res.sendStatus(200);
+      } catch (error) {
+        await paystackService.failWebhookEvent(audit.id, error);
+        throw error;
+      }
     } catch (error) { return next(error); }
   },
 
@@ -185,47 +195,13 @@ export const subscriptionController = {
 
   async me(req: Request, res: Response, next: NextFunction) {
     try {
-      const userId = req.user!.sub;
-      const now = new Date();
-      const [user, subscription, adminGrant] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true, isAdmin: true } }),
-        prisma.subscription.findFirst({
-          where: { userId, environment: "LIVE" },
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true, tier: true, billingInterval: true, status: true, provider: true,
-            currentPeriodStart: true, currentPeriodEnd: true, cancelAtPeriodEnd: true
-          }
-        }),
-        prisma.adminPlanGrant.findFirst({
-          where: { userId, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-          orderBy: { createdAt: "desc" },
-          select: { id: true, tier: true, reason: true, startsAt: true, expiresAt: true }
-        })
-      ]);
-      if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
-      // The primary MAX ecosystem owner has a permanent MAX One entitlement.
-      // This owner override intentionally takes precedence over any billing record.
-      const subscriptionPeriodIsValid = !!subscription?.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
-      const subscriptionIsEntitled = subscription?.status === "ACTIVE" ||
-        subscription?.status === "CANCEL_AT_PERIOD_END" ||
-        (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
-      const tier = user.username.toLowerCase() === "zionopaaje"
-        ? "ONE"
-        : adminGrant
-          ? adminGrant.tier
-          : user.isAdmin
-            ? "ONE"
-            : subscriptionIsEntitled
-            ? subscription!.tier
-            : subscription && user.subscriptionTier === subscription.tier
-              ? "FREE"
-              : user.subscriptionTier;
-      const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
+      const entitlement = await resolveSubscriptionEntitlement(req.user!.sub);
+      const { subscription, adminGrant } = entitlement;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
-        tier,
-        plan,
+        tier: entitlement.tier,
+        source: entitlement.source,
+        plan: entitlement.plan,
         subscription: subscription ? {
           id: subscription.id,
           billingInterval: subscription.billingInterval,
