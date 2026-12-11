@@ -153,6 +153,7 @@ describe("Paystack subscription lifecycle regression", () => {
 
   it("marks a failed renewal past due without extending the paid-through date", async () => {
     mocks.prisma.subscription.findFirst.mockResolvedValue(activeSubscription);
+    fetchSpy.mockResolvedValueOnce(response({ status: "attention" }) as Response);
     await paystackService.handleWebhook({
       event: "invoice.payment_failed",
       data: { subscription: { subscription_code: "SUB_MAX_123" }, period_start: "2027-01-01T00:00:00.000Z" }
@@ -165,6 +166,7 @@ describe("Paystack subscription lifecycle regression", () => {
 
   it("preserves paid access when Paystack marks a subscription non-renewing", async () => {
     mocks.prisma.subscription.findFirst.mockResolvedValue(activeSubscription);
+    fetchSpy.mockResolvedValueOnce(response({ status: "non-renewing" }) as Response);
     await paystackService.handleWebhook({
       event: "subscription.not_renew",
       data: { subscription_code: "SUB_MAX_123" }
@@ -175,12 +177,14 @@ describe("Paystack subscription lifecycle regression", () => {
   });
 
   it("revokes billing entitlement when Paystack disables the subscription", async () => {
+    mocks.prisma.subscription.findFirst.mockResolvedValue(activeSubscription);
+    fetchSpy.mockResolvedValueOnce(response({ status: "cancelled" }) as Response);
     await paystackService.handleWebhook({
       event: "subscription.disable",
       data: { subscription_code: "SUB_MAX_123" }
     }, "LIVE");
-    expect(mocks.prisma.subscription.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: { status: "CANCELLED", cancelAtPeriodEnd: false }
+    expect(mocks.prisma.subscription.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "sub-1" }, data: { status: "CANCELLED", cancelAtPeriodEnd: false }
     }));
   });
 
