@@ -5,6 +5,7 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
 import { singleFlight } from "../utils/singleFlight";
 
@@ -49,21 +50,22 @@ async function request(url: string, init: RequestInit = {}) {
 }
 
 export const xService = {
-  async createAuthorizationUrl(userId: string) {
+  async createAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
     const state = random();
     const verifier = random(64);
-    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.X, stateHash: hash(state), userId, verifierEnc: encrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
+    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.X, stateHash: hash(state), userId, browserBindingHash, verifierEnc: encrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
     const params = new URLSearchParams({ response_type: "code", client_id: env.X_CLIENT_ID, redirect_uri: env.X_REDIRECT_URI, scope: SCOPES.join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
     return AUTHORIZE_URL + "?" + params.toString();
   },
 
-  async handleCallback(query: { code?: string; state?: string; error?: string }, ctx: { ipAddress?: string; userAgent?: string }) {
+  async handleCallback(query: { code?: string; state?: string; error?: string }, ctx: { ipAddress?: string; userAgent?: string }, cookieHeader?: string) {
     ensureConfigured();
     if (query.error) { if (query.state) await prisma.oAuthIntegrationState.deleteMany({ where: { provider: ConnectedProvider.X, stateHash: hash(query.state) } }); throw AppError.badRequest("X authorization was cancelled", "X_ACCESS_DENIED"); }
     if (!query.code || !query.state) throw AppError.badRequest("X authorization response was incomplete", "X_CALLBACK_INVALID");
     const oauthState = await prisma.oAuthIntegrationState.findUnique({ where: { stateHash: hash(query.state) } });
     if (!oauthState || oauthState.provider !== ConnectedProvider.X || oauthState.usedAt || oauthState.expiresAt.getTime() <= Date.now()) throw AppError.badRequest("Invalid or expired X authorization state", "X_STATE_INVALID");
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, cookieHeader);
     const claimed = await prisma.oAuthIntegrationState.updateMany({ where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
     if (claimed.count !== 1) throw AppError.badRequest("X authorization state has already been used", "X_STATE_REPLAYED");
     const verifier = decrypt(oauthState.verifierEnc);
