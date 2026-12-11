@@ -1,18 +1,18 @@
-import { resolveSubscriptionEntitlement, subscriptionHasPaidAccess } from "../src/services/subscriptionEntitlement.service";
-
-const mocks = jest.hoisted(() => ({
+const mocks = (() => ({
   userFindUnique: jest.fn(),
   subscriptionFindMany: jest.fn(),
   adminGrantFindFirst: jest.fn()
-}));
+}))();
 
-jest.mock("../src/database/prisma", () => ({
+jest.doMock("../src/database/prisma", () => ({
   prisma: {
     user: { findUnique: mocks.userFindUnique },
     subscription: { findMany: mocks.subscriptionFindMany },
     adminPlanGrant: { findFirst: mocks.adminGrantFindFirst }
   }
 }));
+
+const { resolveSubscriptionEntitlement, subscriptionHasPaidAccess } = require("../src/services/subscriptionEntitlement.service") as typeof import("../src/services/subscriptionEntitlement.service");
 
 describe("authoritative MAX subscription entitlement resolver", () => {
   const now = new Date("2026-12-11T10:00:00.000Z");
