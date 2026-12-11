@@ -56,6 +56,14 @@ export const subscriptionController = {
         return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=error");
       }
 
+      const maxCodePayment = await prisma.maxCodeSubscription.findUnique({
+        where: { providerReference: reference },
+        select: { status: true },
+      });
+      if (maxCodePayment) {
+        const result = maxCodePayment.status === "ACTIVE" || maxCodePayment.status === "CANCEL_AT_PERIOD_END" ? "success" : "processing";
+        return res.redirect(303, "https://api.max-ai.name.ng/subscription?maxCode=" + result);
+      }
       const payment = await prisma.billingPayment.findUnique({
         where: { providerReference: reference },
         select: { environment: true },
