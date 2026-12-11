@@ -18,7 +18,7 @@ export const userRepository = {
 
   /** Finds by email OR username — used at login since users may enter either. */
   findByIdentifier(identifier: string) {
-    const normalized = identifier.toLowerCase();
+    const normalized = identifier.trim().toLowerCase();
     return prisma.user.findFirst({
       where: {
         OR: [
