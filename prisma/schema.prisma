@@ -919,10 +919,10 @@ model Subscription {
   cancelAtPeriodEnd        Boolean  @default(false)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
+  payments                 SubscriptionPayment[]
   @@index([userId, status])
   @@index([status, currentPeriodEnd])
   @@map("subscriptions")
-  payments                 SubscriptionPayment[]
 }
 
 model SimulatorAccount {
@@ -1117,10 +1117,10 @@ model MaxCodeSubscription {
   cancelAtPeriodEnd        Boolean  @default(false)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
+  payments                 MaxCodePayment[]
   @@index([userId, status, environment])
   @@index([status, currentPeriodEnd])
   @@map("max_code_subscriptions")
-  payments                 MaxCodePayment[]
 }
 
 model MaxCodeUsagePeriod {
