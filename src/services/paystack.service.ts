@@ -180,13 +180,13 @@ export const paystackService = {
       if (!existing) throw error;
       const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
       if (existing.status === "PROCESSED" || (existing.status === "PROCESSING" && existing.updatedAt >= staleBefore)) {
-        return { id: existing.id, claimed: false };
+        return { id: existing.id, claimed: false, status: existing.status };
       }
       const reclaimed = await prisma.paystackWebhookEvent.updateMany({
         where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
         data: { status: "PROCESSING", attempts: { increment: 1 }, lastError: null }
       });
-      return { id: existing.id, claimed: reclaimed.count === 1 };
+      return { id: existing.id, claimed: reclaimed.count === 1, status: reclaimed.count === 1 ? "PROCESSING" : existing.status };
     }
   },
 
