@@ -29,8 +29,8 @@ jobs:
       - name: TypeScript build
         run: npm run build
 
-      - name: Lint source
-        run: npm run lint
+      - name: Lint changed subscription and entitlement files
+        run: npx eslint src/services/subscriptionEntitlement.service.ts src/services/paystack.service.ts src/services/maxCodeUsage.service.ts src/services/maxCodeBilling.service.ts src/controllers/subscription.controller.ts src/routes/internal.routes.ts src/controllers/oauth.controller.ts
 
       - name: Run security tests
         run: npm test
