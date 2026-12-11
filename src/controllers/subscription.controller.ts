@@ -6,6 +6,7 @@ import { paystackService, identifyPaystackWebhookEnvironment } from "../services
 import { agentOsService, verifyAgentOsWebhook } from "../services/agentos.service";
 import { logger } from "../utils/logger";
 import { maxCodeBillingService } from "../services/maxCodeBilling.service";
+import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlement.service";
 
 export const subscriptionController = {
   async plans(req: Request, res: Response) {
@@ -185,47 +186,13 @@ export const subscriptionController = {
 
   async me(req: Request, res: Response, next: NextFunction) {
     try {
-      const userId = req.user!.sub;
-      const now = new Date();
-      const [user, subscription, adminGrant] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { username: true, subscriptionTier: true, isAdmin: true } }),
-        prisma.subscription.findFirst({
-          where: { userId, environment: "LIVE" },
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true, tier: true, billingInterval: true, status: true, provider: true,
-            currentPeriodStart: true, currentPeriodEnd: true, cancelAtPeriodEnd: true
-          }
-        }),
-        prisma.adminPlanGrant.findFirst({
-          where: { userId, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-          orderBy: { createdAt: "desc" },
-          select: { id: true, tier: true, reason: true, startsAt: true, expiresAt: true }
-        })
-      ]);
-      if (!user) return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "MAX Auth account not found." } });
-      // The primary MAX ecosystem owner has a permanent MAX One entitlement.
-      // This owner override intentionally takes precedence over any billing record.
-      const subscriptionPeriodIsValid = !!subscription?.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
-      const subscriptionIsEntitled = subscription?.status === "ACTIVE" ||
-        subscription?.status === "CANCEL_AT_PERIOD_END" ||
-        (subscription?.status === "PAST_DUE" && subscriptionPeriodIsValid);
-      const tier = user.username.toLowerCase() === "zionopaaje"
-        ? "ONE"
-        : adminGrant
-          ? adminGrant.tier
-          : user.isAdmin
-            ? "ONE"
-            : subscriptionIsEntitled
-            ? subscription!.tier
-            : subscription && user.subscriptionTier === subscription.tier
-              ? "FREE"
-              : user.subscriptionTier;
-      const plan = MAX_PLAN_CATALOG[tier as keyof typeof MAX_PLAN_CATALOG] ?? MAX_PLAN_CATALOG.FREE;
+      const entitlement = await resolveSubscriptionEntitlement(req.user!.sub);
+      const { subscription, adminGrant } = entitlement;
       res.setHeader("Cache-Control", "no-store");
       return ok(res, {
-        tier,
-        plan,
+        tier: entitlement.tier,
+        source: entitlement.source,
+        plan: entitlement.plan,
         subscription: subscription ? {
           id: subscription.id,
           billingInterval: subscription.billingInterval,
