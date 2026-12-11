@@ -45,7 +45,7 @@ export const maxCodeBillingService = {
     const [{ user, country }, usage, active] = await Promise.all([
       getUser(userId),
       maxCodeUsageService.summary(userId),
-      prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } }, orderBy: { createdAt: "desc" } })
+      prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, currentPeriodEnd: { gt: new Date() } }, orderBy: { createdAt: "desc" } })
     ]);
     const tier = await baseTier(user.id, user.username);
     const currency = country === "NG" ? "NGN" : "USD";
@@ -65,7 +65,7 @@ export const maxCodeBillingService = {
     const tier = await baseTier(userId, user.username);
     if (tier === "ONE") throw AppError.conflict("Max Code is already included with Max One.", "MAX_CODE_INCLUDED");
     if (product === "ADDON" && !addonTiers.has(tier)) throw AppError.forbidden("The add-on requires an active Student, Plus, Pro or Ultra subscription.", "MAX_CODE_ADDON_INELIGIBLE");
-    const active = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: new Date() } }] } });
+    const active = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, currentPeriodEnd: { gt: new Date() } } });
     if (active) throw AppError.conflict("A Max Code subscription is already active.", "MAX_CODE_ALREADY_ACTIVE");
 
     const provider = country === "NG" ? "PAYSTACK" : "AGENTAOS";
@@ -122,7 +122,7 @@ export const maxCodeBillingService = {
   },
 
   async cancel(userId: string, purchaseSource?: Product) {
-    const sub = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", ...(purchaseSource ? { purchaseSource } : {}), status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } }, orderBy: { createdAt: "desc" } });
+    const sub = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", ...(purchaseSource ? { purchaseSource } : {}), status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, currentPeriodEnd: { gt: new Date() } }, orderBy: { createdAt: "desc" } });
     if (!sub) throw AppError.notFound("No active Max Code subscription was found.", "MAX_CODE_SUBSCRIPTION_NOT_FOUND");
     if (sub.cancelAtPeriodEnd || sub.status === "CANCEL_AT_PERIOD_END") return { cancelAtPeriodEnd: true, currentPeriodEnd: sub.currentPeriodEnd };
     if (sub.provider === "PAYSTACK") {
