@@ -30,7 +30,11 @@ export function createApp() {
     "https://max-spotlight-graph.vercel.app",
     "https://spotlight.max-ai.name.ng",
   ];
-  const allowedOrigins = [...new Set([...env.CORS_ALLOWED_ORIGINS, ...firstPartyOrigins])];
+  // Explicitly approved external webchat integration; this does not grant OAuth client trust.
+  const approvedIntegrationOrigins = [
+    "https://intelligence.vyranium.cc.cd",
+  ];
+  const allowedOrigins = [...new Set([...env.CORS_ALLOWED_ORIGINS, ...firstPartyOrigins, ...approvedIntegrationOrigins])];
 
   app.set("trust proxy", 1);
   app.use(helmet({ contentSecurityPolicy: env.isProduction ? undefined : false, crossOriginResourcePolicy: { policy: "same-site" } }));
