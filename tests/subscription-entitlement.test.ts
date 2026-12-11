@@ -95,3 +95,5 @@ describe("authoritative MAX subscription entitlement resolver", () => {
     }, now)).toBe(false);
   });
 });
+
+export {};
