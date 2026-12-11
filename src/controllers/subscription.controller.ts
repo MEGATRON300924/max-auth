@@ -115,6 +115,14 @@ export const subscriptionController = {
         : false;
       if (!isMaxCodeCharge) await paystackService.handleWebhook(req.body, environment);
       await maxCodeBillingService.handlePaystackWebhook(req.body, environment);
+      const baseSubscriptionCode = req.body?.data?.subscription?.subscription_code || req.body?.data?.subscription_code;
+      if (environment === "LIVE" && ["subscription.not_renew", "subscription.disable"].includes(String(webhookEvent)) && typeof baseSubscriptionCode === "string") {
+        const base = await prisma.subscription.findFirst({ where: { provider: "PAYSTACK", environment: "LIVE", providerSubscriptionCode: baseSubscriptionCode }, select: { userId: true } });
+        if (base) {
+          const addon = await prisma.maxCodeSubscription.findFirst({ where: { userId: base.userId, purchaseSource: "ADDON", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE"] } }, select: { id: true } });
+          if (addon) await maxCodeBillingService.cancel(base.userId, "ADDON");
+        }
+      }
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
@@ -126,6 +134,15 @@ export const subscriptionController = {
       }
       await agentOsService.handleWebhook(req.body);
       await maxCodeBillingService.handleAgentOsWebhook(req.body);
+      const agentData = req.body?.data || {};
+      const agentEvent = req.body?.type;
+      if (agentData.livemode === true && ["subscription.canceled", "subscription.updated"].includes(String(agentEvent)) && (agentEvent === "subscription.canceled" || agentData.cancel_at_period_end === true) && typeof agentData.id === "string") {
+        const base = await prisma.subscription.findFirst({ where: { provider: "AGENTAOS", environment: "LIVE", providerSubscriptionCode: agentData.id }, select: { userId: true } });
+        if (base) {
+          const addon = await prisma.maxCodeSubscription.findFirst({ where: { userId: base.userId, purchaseSource: "ADDON", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE"] } }, select: { id: true } });
+          if (addon) await maxCodeBillingService.cancel(base.userId, "ADDON");
+        }
+      }
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
