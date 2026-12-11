@@ -593,9 +593,19 @@ export const paystackService = {
         if (!subscription) break;
         const invoiceStart = validDate(data.period_start);
         if (invoiceStart && subscription.currentPeriodStart && invoiceStart <= subscription.currentPeriodStart) break;
+        const remote = await paystackRequest<PaystackSubscription>(`/subscription/${encodeURIComponent(subscriptionCode)}`, { method: "GET" }, environment);
+        const providerStatus = String(remote.status || "").toLowerCase();
+        const nextStatus = providerStatus === "active" ? "ACTIVE"
+          : providerStatus === "non-renewing" ? "CANCEL_AT_PERIOD_END"
+          : ["cancelled", "completed"].includes(providerStatus) ? "CANCELLED"
+          : providerStatus === "attention" ? "PAST_DUE" : null;
+        if (!nextStatus) throw AppError.conflict("Paystack did not return a recognised subscription state.", "PAYSTACK_SUBSCRIPTION_STATE_UNAVAILABLE");
         await prisma.subscription.update({
           where: { id: subscription.id },
-          data: { status: subscription.currentPeriodEnd && subscription.currentPeriodEnd > new Date() ? "PAST_DUE" : "CANCELLED" }
+          data: {
+            status: nextStatus,
+            cancelAtPeriodEnd: nextStatus === "CANCEL_AT_PERIOD_END"
+          }
         });
         break;
       }
@@ -605,18 +615,34 @@ export const paystackService = {
           where: { provider: "PAYSTACK", environment, providerSubscriptionCode: subscriptionCode }
         });
         if (!subscription || !["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"].includes(subscription.status)) break;
+        const remote = await paystackRequest<PaystackSubscription>(`/subscription/${encodeURIComponent(subscriptionCode)}`, { method: "GET" }, environment);
+        const providerStatus = String(remote.status || "").toLowerCase();
+        if (providerStatus === "active") break;
         const paidThrough = !!subscription.currentPeriodEnd && subscription.currentPeriodEnd > new Date();
+        const nextStatus = ["cancelled", "completed"].includes(providerStatus) && !paidThrough
+          ? "CANCELLED" : paidThrough ? "CANCEL_AT_PERIOD_END" : "CANCELLED";
         await prisma.subscription.update({
           where: { id: subscription.id },
-          data: { status: paidThrough ? "CANCEL_AT_PERIOD_END" : "CANCELLED", cancelAtPeriodEnd: paidThrough }
+          data: { status: nextStatus, cancelAtPeriodEnd: nextStatus === "CANCEL_AT_PERIOD_END" }
         });
         break;
       }
       case "subscription.disable": {
         if (typeof subscriptionCode !== "string") break;
-        await prisma.subscription.updateMany({
-          where: { provider: "PAYSTACK", environment, providerSubscriptionCode: subscriptionCode },
-          data: { status: "CANCELLED", cancelAtPeriodEnd: false }
+        const subscription = await prisma.subscription.findFirst({
+          where: { provider: "PAYSTACK", environment, providerSubscriptionCode: subscriptionCode }
+        });
+        if (!subscription) break;
+        const remote = await paystackRequest<PaystackSubscription>(`/subscription/${encodeURIComponent(subscriptionCode)}`, { method: "GET" }, environment);
+        const providerStatus = String(remote.status || "").toLowerCase();
+        const nextStatus = providerStatus === "active" ? "ACTIVE"
+          : providerStatus === "non-renewing" ? "CANCEL_AT_PERIOD_END"
+          : ["cancelled", "completed"].includes(providerStatus) ? "CANCELLED"
+          : providerStatus === "attention" ? "PAST_DUE" : null;
+        if (!nextStatus) throw AppError.conflict("Paystack did not return a recognised subscription state.", "PAYSTACK_SUBSCRIPTION_STATE_UNAVAILABLE");
+        await prisma.subscription.update({
+          where: { id: subscription.id },
+          data: { status: nextStatus, cancelAtPeriodEnd: nextStatus === "CANCEL_AT_PERIOD_END" }
         });
         break;
       }
