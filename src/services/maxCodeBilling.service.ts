@@ -158,9 +158,10 @@ export const maxCodeBillingService = {
           where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: data.subscription_code }
         });
         if (linked) {
-          if (linked.userId !== user.id || linked.providerPlanCode !== data.plan.plan_code) {
-            fail("The Paystack Max Code subscription is linked to a different account or product.", "MAX_CODE_SUBSCRIPTION_ACCOUNT_MISMATCH");
+          if (linked.userId !== user.id) {
+            fail("The Paystack Max Code subscription is linked to a different MAX account.", "MAX_CODE_SUBSCRIPTION_ACCOUNT_MISMATCH");
           }
+          if (linked.providerPlanCode !== data.plan.plan_code) return;
           await prisma.maxCodeSubscription.update({
             where: { id: linked.id },
             data: {
