@@ -57,6 +57,11 @@ export const adminManagementController = {
       if (!target) throw AppError.notFound("No MAX user found with that username");
       if (target.status !== "ACTIVE") throw AppError.badRequest("Suspended or inactive accounts cannot become administrators");
       if (target.id === actorId) throw AppError.badRequest("You cannot change your own administrator assignment here");
+      const existingAccess = await prisma.adminAccess.findUnique({ where: { userId: target.id } });
+      if (existingAccess?.isActive && !actor.fullAccess &&
+        (existingAccess.fullAccess || existingAccess.permissions.some((permission) => !actor.permissions.includes(permission)))) {
+        throw AppError.forbidden("You cannot replace an administrator with higher or different privileges");
+      }
       const primaryOwnerId = await getPrimaryOwnerUserId();
       if (target.id === primaryOwnerId) throw AppError.forbidden("The primary owner assignment is protected");
       if (role === "SUPER_ADMIN" && !fullAccess) throw AppError.badRequest("The Super Admin role requires full access");
