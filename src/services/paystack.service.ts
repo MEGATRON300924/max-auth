@@ -343,6 +343,8 @@ export const paystackService = {
             where: { id: existing.id },
             data: {
               ...(applyEntitlement ? {
+                tier: payment.tier,
+                billingInterval: payment.billingInterval,
                 status: existing.cancelAtPeriodEnd ? "CANCEL_AT_PERIOD_END" : "ACTIVE",
                 currentPeriodStart: paidAt,
                 currentPeriodEnd: periodEnd
