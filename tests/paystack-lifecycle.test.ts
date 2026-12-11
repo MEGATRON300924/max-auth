@@ -15,7 +15,7 @@ const mocks = (() => {
     tx
   };
   return { prisma, tx };
-});
+})();
 
 jest.doMock("../src/database/prisma", () => ({ prisma: mocks.prisma }));
 const { paystackService } = require("../src/services/paystack.service") as typeof import("../src/services/paystack.service");
