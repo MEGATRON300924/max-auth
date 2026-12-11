@@ -154,24 +154,41 @@ export const maxCodeBillingService = {
         ? await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } })
         : null;
       if (user && typeof data.subscription_code === "string" && typeof data.plan?.plan_code === "string") {
-        const pending = await prisma.maxCodeSubscription.findFirst({
-          where: {
-            userId: user.id, provider: "PAYSTACK", environment: mode,
-            providerPlanCode: data.plan.plan_code,
-            status: { in: ["PENDING", "ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] },
-            providerSubscriptionCode: null
-          },
-          orderBy: { createdAt: "desc" }
+        const linked = await prisma.maxCodeSubscription.findFirst({
+          where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: data.subscription_code }
         });
-        if (pending) await prisma.maxCodeSubscription.update({
-          where: { id: pending.id },
-          data: {
-            providerSubscriptionCode: data.subscription_code,
-            providerCustomerCode: data.customer?.customer_code || pending.providerCustomerCode,
-            providerEmailToken: typeof data.email_token === "string" ? data.email_token : pending.providerEmailToken,
-            ...(!pending.currentPeriodEnd && typeof data.next_payment_date === "string" ? { currentPeriodEnd: new Date(data.next_payment_date) } : {})
+        if (linked) {
+          if (linked.userId !== user.id || linked.providerPlanCode !== data.plan.plan_code) {
+            fail("The Paystack Max Code subscription is linked to a different account or product.", "MAX_CODE_SUBSCRIPTION_ACCOUNT_MISMATCH");
           }
-        });
+          await prisma.maxCodeSubscription.update({
+            where: { id: linked.id },
+            data: {
+              providerCustomerCode: data.customer?.customer_code || linked.providerCustomerCode,
+              providerEmailToken: typeof data.email_token === "string" ? data.email_token : linked.providerEmailToken
+            }
+          });
+        } else {
+          const pending = await prisma.maxCodeSubscription.findFirst({
+            where: {
+              userId: user.id, provider: "PAYSTACK", environment: mode,
+              providerPlanCode: data.plan.plan_code,
+              status: { in: ["PENDING", "ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] },
+              providerSubscriptionCode: null,
+              createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) }
+            },
+            orderBy: { createdAt: "desc" }
+          });
+          if (pending) await prisma.maxCodeSubscription.update({
+            where: { id: pending.id },
+            data: {
+              providerSubscriptionCode: data.subscription_code,
+              providerCustomerCode: data.customer?.customer_code || pending.providerCustomerCode,
+              providerEmailToken: typeof data.email_token === "string" ? data.email_token : pending.providerEmailToken,
+              ...(!pending.currentPeriodEnd && typeof data.next_payment_date === "string" ? { currentPeriodEnd: new Date(data.next_payment_date) } : {})
+            }
+          });
+        }
       }
       return;
     }
