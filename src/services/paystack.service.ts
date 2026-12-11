@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { prisma } from "../database/prisma";
 import { env } from "../config/env";
 import { MAX_PLAN_CATALOG, MaxPaidPlanCode } from "../config/planCatalog";
@@ -15,6 +15,15 @@ type PaystackTransaction = {
   customer?: { customer_code?: string; email?: string } | null;
   subscription?: { subscription_code?: string; next_payment_date?: string | null } | null;
   subscription_code?: string;
+  plan?: { plan_code?: string; amount?: number } | null;
+};
+type PaystackSubscription = {
+  subscription_code?: string;
+  status?: string;
+  amount?: number;
+  next_payment_date?: string | null;
+  customer?: { customer_code?: string; email?: string } | null;
+  plan?: { plan_code?: string; amount?: number } | null;
 };
 type PaystackWebhookEvent = { event?: string; data?: Record<string, any> };
 
@@ -124,7 +133,71 @@ async function paystackRequest<T>(path: string, init?: RequestInit, environment:
   return payload.data;
 }
 
+
+function safeWebhookPayload(value: unknown, key = ""): any {
+  if (/email_token|authorization|email|phone|account_number|account_name|card|bin|last4/i.test(key)) return "[REDACTED]";
+  if (Array.isArray(value)) return value.map((item) => safeWebhookPayload(item));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([childKey, childValue]) => [childKey, safeWebhookPayload(childValue, childKey)]));
+  }
+  if (value === null || ["string", "number", "boolean"].includes(typeof value)) return value;
+  return String(value);
+}
+
+function validDate(value: unknown): Date | null {
+  if (typeof value !== "string" && typeof value !== "number" && !(value instanceof Date)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function nextMonthlyPeriod(paidAt: Date, currentEnd?: Date | null) {
+  const base = currentEnd && currentEnd > paidAt ? new Date(currentEnd) : new Date(paidAt);
+  if (base <= paidAt) base.setUTCMonth(base.getUTCMonth() + 1);
+  return base;
+}
+
 export const paystackService = {
+  async claimWebhookEvent(event: PaystackWebhookEvent, environment: BillingEnvironment, rawBody: Buffer) {
+    const data = event.data ?? {};
+    const idempotencyKey = createHash("sha256").update(rawBody).digest("hex");
+    const subscriptionCode = data.subscription?.subscription_code || data.subscription_code;
+    const transactionReference = data.reference || data.transaction?.reference;
+    try {
+      const record = await prisma.paystackWebhookEvent.create({
+        data: {
+          environment, idempotencyKey,
+          eventType: String(event.event || "unknown").slice(0, 64),
+          subscriptionCode: typeof subscriptionCode === "string" ? subscriptionCode : null,
+          transactionReference: typeof transactionReference === "string" ? transactionReference : null,
+          payload: safeWebhookPayload(event), status: "PROCESSING"
+        },
+        select: { id: true }
+      });
+      return { id: record.id, claimed: true };
+    } catch (error) {
+      if (!(error && typeof error === "object" && "code" in error && (error as {code?: string}).code === "P2002")) throw error;
+      const existing = await prisma.paystackWebhookEvent.findUnique({ where: { idempotencyKey } });
+      if (!existing) throw error;
+      const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+      if (existing.status === "PROCESSED" || (existing.status === "PROCESSING" && existing.updatedAt >= staleBefore)) {
+        return { id: existing.id, claimed: false };
+      }
+      const reclaimed = await prisma.paystackWebhookEvent.updateMany({
+        where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
+        data: { status: "PROCESSING", attempts: { increment: 1 }, lastError: null }
+      });
+      return { id: existing.id, claimed: reclaimed.count === 1 };
+    }
+  },
+
+  async completeWebhookEvent(id: string) {
+    await prisma.paystackWebhookEvent.update({ where: { id }, data: { status: "PROCESSED", processedAt: new Date(), lastError: null } });
+  },
+
+  async failWebhookEvent(id: string, error: unknown) {
+    await prisma.paystackWebhookEvent.update({ where: { id }, data: { status: "FAILED", lastError: String(error).slice(0, 2000) } }).catch(() => undefined);
+  },
+
   async initializeCheckout(userId: string, planCode: string) {
     if (!Object.prototype.hasOwnProperty.call(planCodes(await currentBillingEnvironment()), planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
     const tier = planCode as MaxPaidPlanCode;
