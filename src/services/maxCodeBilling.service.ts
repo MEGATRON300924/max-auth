@@ -150,16 +150,32 @@ export const maxCodeBillingService = {
   async handlePaystackWebhook(event: { event?: string; data?: Record<string, any> }, mode: Mode) {
     const data = event.data || {};
     if (event.event === "subscription.create") {
-      if (typeof data.subscription_code === "string" && typeof data.plan?.plan_code === "string") {
-        const pending = await prisma.maxCodeSubscription.findFirst({ where: { provider: "PAYSTACK", environment: mode, providerPlanCode: data.plan.plan_code, status: "ACTIVE", providerSubscriptionCode: null }, orderBy: { createdAt: "desc" } });
+      const email = data.customer?.email || data.email;
+      const user = typeof email === "string" ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+      if (user && typeof data.subscription_code === "string" && typeof data.plan?.plan_code === "string") {
+        const pending = await prisma.maxCodeSubscription.findFirst({ where: { userId: user.id, provider: "PAYSTACK", environment: mode, providerPlanCode: data.plan.plan_code, status: { in: ["PENDING", "ACTIVE"] } }, orderBy: { createdAt: "desc" } });
         if (pending) await prisma.maxCodeSubscription.update({ where: { id: pending.id }, data: { providerSubscriptionCode: data.subscription_code, providerCustomerCode: data.customer?.customer_code || null, providerEmailToken: typeof data.email_token === "string" ? data.email_token : undefined } });
       }
       return;
     }
     if (event.event === "charge.success" && typeof data.reference === "string") {
       const sub = await prisma.maxCodeSubscription.findFirst({ where: { provider: "PAYSTACK", environment: mode, providerReference: data.reference, status: "PENDING" } });
-      if (!sub) return;
       const key = mode === "TEST" ? env.PAYSTACK_TEST_SECRET_KEY : env.PAYSTACK_SECRET_KEY;
+      if (!sub) {
+        const recurringCode = data.subscription?.subscription_code || data.subscription_code;
+        if (typeof recurringCode !== "string") return;
+        const recurring = await prisma.maxCodeSubscription.findFirst({ where: { provider: "PAYSTACK", environment: mode, providerSubscriptionCode: recurringCode, status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } } });
+        if (!recurring || !key) return;
+        const renewalResponse = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(data.reference), { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(12000) });
+        const renewalPayload = await renewalResponse.json() as { status?: boolean; data?: any };
+        const renewal = renewalPayload.data;
+        if (!renewalResponse.ok || !renewalPayload.status || renewal?.status !== "success" || renewal.currency !== recurring.currency || renewal.amount !== recurring.amountMinor) return;
+        const nextEnd = renewal.subscription?.next_payment_date ? new Date(renewal.subscription.next_payment_date) : new Date(recurring.currentPeriodEnd || new Date());
+        if (!renewal.subscription?.next_payment_date) nextEnd.setUTCMonth(nextEnd.getUTCMonth() + 1);
+        await prisma.maxCodeSubscription.update({ where: { id: recurring.id }, data: { status: "ACTIVE", currentPeriodStart: new Date(), currentPeriodEnd: nextEnd, cancelAtPeriodEnd: false } });
+        return;
+      }
+      if (!key) fail("Paystack credentials are not configured.", "PAYSTACK_NOT_CONFIGURED");
       if (!key) fail("Paystack credentials are not configured.", "PAYSTACK_NOT_CONFIGURED");
       const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(data.reference), { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(12000) });
       const payload = await response.json() as { status?: boolean; data?: any };
