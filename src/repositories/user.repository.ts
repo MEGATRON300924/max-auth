@@ -11,15 +11,20 @@ export const userRepository = {
   },
 
   findByUsername(username: string) {
-    return prisma.user.findUnique({ where: { username } });
+    return prisma.user.findFirst({
+      where: { username: { equals: username.trim(), mode: "insensitive" } },
+    });
   },
 
   /** Finds by email OR username — used at login since users may enter either. */
   findByIdentifier(identifier: string) {
-    const normalized = identifier.toLowerCase();
+    const normalized = identifier.trim().toLowerCase();
     return prisma.user.findFirst({
       where: {
-        OR: [{ email: normalized }, { username: identifier }],
+        OR: [
+          { email: normalized },
+          { username: { equals: identifier.trim(), mode: "insensitive" } },
+        ],
       },
     });
   },
