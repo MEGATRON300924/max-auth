@@ -109,6 +109,10 @@ export const subscriptionController = {
         legacySignature: req.get("x-paystack-signature") || undefined,
       });
       if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
+      if (!Buffer.isBuffer(req.rawBody)) return res.status(400).json({ success: false, error: { code: "PAYSTACK_RAW_BODY_REQUIRED", message: "The original webhook body is required." } });
+      const audit = await paystackService.claimWebhookEvent(req.body, environment, req.rawBody);
+      if (!audit.claimed) return res.sendStatus(200);
+      try {
       const webhookEvent = req.body?.event;
       const webhookData = req.body?.data || {};
       const webhookReference = webhookData.reference;
@@ -134,7 +138,12 @@ export const subscriptionController = {
           if (addon) await maxCodeBillingService.cancel(base.userId, "ADDON");
         }
       }
+      await paystackService.completeWebhookEvent(audit.id);
       return res.sendStatus(200);
+      } catch (error) {
+        await paystackService.failWebhookEvent(audit.id, error);
+        throw error;
+      }
     } catch (error) { return next(error); }
   },
 
