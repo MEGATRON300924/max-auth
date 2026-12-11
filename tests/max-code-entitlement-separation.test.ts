@@ -1,10 +1,10 @@
-const mocks = jest.hoisted(() => ({
+const mocks = (() => ({
   resolveBase: jest.fn(),
   codeSubscriptionFindFirst: jest.fn(),
   periodUpsert: jest.fn()
-}));
+}))();
 
-jest.mock("../src/database/prisma", () => ({
+jest.doMock("../src/database/prisma", () => ({
   prisma: {
     maxCodeSubscription: { findFirst: mocks.codeSubscriptionFindFirst },
     maxCodeUsagePeriod: { upsert: mocks.periodUpsert }
@@ -14,7 +14,7 @@ jest.mock("../src/services/subscriptionEntitlement.service", () => ({
   resolveSubscriptionEntitlement: mocks.resolveBase
 }));
 
-import { maxCodeUsageService } from "../src/services/maxCodeUsage.service";
+const { maxCodeUsageService } = require("../src/services/maxCodeUsage.service") as typeof import("../src/services/maxCodeUsage.service");
 
 const periodEnd = new Date("2027-01-01T00:00:00.000Z");
 const codeSub = (purchaseSource: "STANDALONE" | "ADDON") => ({
@@ -29,7 +29,7 @@ describe("Max Code product entitlements remain separate from base MAX plans", ()
       tier: "FREE", source: "FREE", isPaidSubscription: false, subscription: null, adminGrant: null
     });
     mocks.codeSubscriptionFindFirst.mockResolvedValue(null);
-    mocks.periodUpsert.mockImplementation(async ({ create }) => ({
+    mocks.periodUpsert.mockImplementation(async ({ create }: { create: any }) => ({
       ...create, id: "usage-period-1", usedRequests: 0
     }));
   });
