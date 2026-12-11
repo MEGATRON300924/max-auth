@@ -45,13 +45,23 @@ export const maxCodeBillingService = {
     const [{ user, country }, usage, active] = await Promise.all([
       getUser(userId),
       maxCodeUsageService.summary(userId),
-      prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, currentPeriodEnd: { gt: new Date() } }, orderBy: { createdAt: "desc" } })
+      prisma.maxCodeSubscription.findFirst({
+        where: {
+          userId,
+          environment: "LIVE",
+          OR: [
+            { status: "PENDING", createdAt: { gte: new Date(Date.now() - 30 * 60 * 1000) } },
+            { status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, currentPeriodEnd: { gt: new Date() } }
+          ]
+        },
+        orderBy: { createdAt: "desc" }
+      })
     ]);
     const tier = await baseTier(user.id, user.username);
     const currency = country === "NG" ? "NGN" : "USD";
     return {
       country, currency, usage, maxOneIncluded: tier === "ONE",
-      activeSubscription: active ? { purchaseSource: active.purchaseSource, status: active.status, currentPeriodEnd: active.currentPeriodEnd, cancelAtPeriodEnd: active.cancelAtPeriodEnd } : null,
+      activeSubscription: active ? { purchaseSource: active.purchaseSource, status: active.status, currentPeriodEnd: active.currentPeriodEnd, cancelAtPeriodEnd: active.cancelAtPeriodEnd, checkoutUrl: active.checkoutUrl, provider: active.provider, amountMinor: active.amountMinor, currency: active.currency } : null,
       products: [
         { code: "STANDALONE", name: "Max Code", price: currency === "NGN" ? 5000 : 5.99, currency, interval: "monthly", allowance: 500, available: tier !== "ONE" && !active },
         { code: "ADDON", name: "Max Code add-on", price: currency === "NGN" ? 550 : 1, currency, interval: "monthly", allowance: 100, available: addonTiers.has(tier) && tier !== "ONE" && !active }
@@ -72,6 +82,16 @@ export const maxCodeBillingService = {
     const mode: Mode = provider === "PAYSTACK" ? await currentPaystackMode() : (process.env.AGENTAOS_MODE?.toUpperCase() === "TEST" ? "TEST" : "LIVE");
     const currency = provider === "PAYSTACK" ? "NGN" : "USD";
     const amountMinor = provider === "PAYSTACK" ? (product === "STANDALONE" ? 500000 : 55000) : (product === "STANDALONE" ? 599 : 100);
+    const pending = await prisma.maxCodeSubscription.findFirst({
+      where: { userId, environment: mode, status: "PENDING", createdAt: { gte: new Date(Date.now() - 30 * 60 * 1000) } },
+      orderBy: { createdAt: "desc" }
+    });
+    if (pending) {
+      if (pending.purchaseSource === product && pending.checkoutUrl) {
+        return { authorizationUrl: pending.checkoutUrl, provider: pending.provider, currency: pending.currency, amountMinor: pending.amountMinor, reference: pending.providerReference, resumed: true };
+      }
+      throw AppError.conflict("A Max Code checkout is already pending. Complete that payment or wait for the checkout session to expire before starting another.", "MAX_CODE_CHECKOUT_PENDING");
+    }
     const record = await prisma.maxCodeSubscription.create({ data: {
       userId, purchaseSource: product, status: "PENDING", provider, environment: mode, amountMinor, currency, billingInterval: "monthly"
     }});
