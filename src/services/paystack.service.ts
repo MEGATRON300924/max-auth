@@ -324,7 +324,7 @@ export const paystackService = {
           existing = await tx.subscription.findFirst({
             where: {
               userId: payment.userId, provider: "PAYSTACK", environment, tier: payment.tier,
-              providerSubscriptionCode: null, status: "PENDING",
+              status: "PENDING",
               createdAt: { gte: new Date(payment.createdAt.getTime() - 5 * 60 * 1000) }
             },
             orderBy: { createdAt: "desc" }
