@@ -592,7 +592,7 @@ export const paystackService = {
         });
         if (!subscription) break;
         const invoiceStart = validDate(data.period_start);
-        if (invoiceStart && subscription.currentPeriodStart && invoiceStart < subscription.currentPeriodStart) break;
+        if (invoiceStart && subscription.currentPeriodStart && invoiceStart <= subscription.currentPeriodStart) break;
         await prisma.subscription.update({
           where: { id: subscription.id },
           data: { status: subscription.currentPeriodEnd && subscription.currentPeriodEnd > new Date() ? "PAST_DUE" : "CANCELLED" }
