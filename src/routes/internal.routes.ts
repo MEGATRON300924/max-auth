@@ -12,7 +12,6 @@ import { mailService } from "../services/mail.service";
 import { env } from "../config/env";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
-import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import { maxCodeController } from "../controllers/maxCode.controller";
 import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlement.service";
 
@@ -446,8 +445,7 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
     let sharedBy: string | null = null;
     if (familyShare?.status === "ACTIVE") {
       const ownerEntitlement = await resolveSubscriptionEntitlement(familyShare.ownerUserId);
-      sharedHomeEntitlement = ownerEntitlement.tier !== "FREE" &&
-        ownerEntitlement.tier !== "STUDENT";
+      sharedHomeEntitlement = ownerEntitlement.tier !== "FREE";
       if (sharedHomeEntitlement) sharedBy = familyShare.owner.username;
       else await prisma.maxHomeFamilyShare.updateMany({ where: { id: familyShare.id, status: "ACTIVE" }, data: { status: "SUSPENDED" } });
     }
