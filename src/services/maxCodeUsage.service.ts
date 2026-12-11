@@ -1,6 +1,7 @@
 import { prisma } from "../database/prisma";
 import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
+import { resolveSubscriptionEntitlement } from "./subscriptionEntitlement.service";
 
 type Source = "MAX_ONE_INCLUDED" | "STANDALONE" | "ADDON";
 type Entitlement =
@@ -18,45 +19,37 @@ function monthlyWindow(start?: Date | null, end?: Date | null) {
 
 async function resolveEntitlement(userId: string): Promise<Entitlement> {
   const now = new Date();
-  const [user, subscription, codeSubscription, adminGrant] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, subscriptionTier: true, isAdmin: true, status: true } }),
-    prisma.subscription.findFirst({
-      where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
-      orderBy: { createdAt: "desc" },
-      select: { tier: true, status: true, currentPeriodStart: true, currentPeriodEnd: true }
-    }),
+  const [base, codeSubscription] = await Promise.all([
+    resolveSubscriptionEntitlement(userId, now),
     prisma.maxCodeSubscription.findFirst({
-      where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } },
-      orderBy: { createdAt: "desc" }
-    }),
-    prisma.adminPlanGrant.findFirst({
-      where: { userId, revokedAt: null, startsAt: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-      orderBy: { createdAt: "desc" },
-      select: { tier: true }
+      where: {
+        userId,
+        environment: "LIVE",
+        status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] },
+        currentPeriodEnd: { gt: now }
+      },
+      orderBy: [{ currentPeriodStart: "desc" }, { createdAt: "desc" }]
     })
   ]);
-  if (!user || user.status !== "ACTIVE") throw AppError.notFound("Active MAX Auth account not found.", "ACTIVE_USER_NOT_FOUND");
 
-  const subscriptionPeriodValid = !!subscription && (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > now);
-  const subscriptionEntitled = !!subscription && subscriptionPeriodValid && (subscription.status !== "PAST_DUE" || (!!subscription.currentPeriodEnd && subscription.currentPeriodEnd > now));
-  const baseTier = adminGrant?.tier ?? (user.username.toLowerCase() === "zionopaaje" ? "ONE" : subscriptionEntitled ? subscription!.tier : "FREE");
-  const basePeriodValid = subscriptionEntitled;
+  const baseTier = base.tier;
   if (baseTier === "ONE") {
     const window = monthlyWindow();
-    return { enabled: true, source: "MAX_ONE_INCLUDED" as Source, allowance: env.MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE, ...window };
+    return { enabled: true, source: "MAX_ONE_INCLUDED", allowance: env.MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE, ...window };
   }
-  if (codeSubscription && (!codeSubscription.currentPeriodEnd || codeSubscription.currentPeriodEnd > now)) {
-    if (codeSubscription.purchaseSource === "STANDALONE") {
-      const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
-      return { enabled: true, source: "STANDALONE" as Source, allowance: env.MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE, ...window };
-    }
-    const baseSubscriptionIsValid = basePeriodValid && ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"].includes(subscription!.status);
-    const hasAdminBaseGrant = !!adminGrant && eligibleAddonTiers.has(String(adminGrant.tier));
-    if (codeSubscription.purchaseSource === "ADDON" && (baseSubscriptionIsValid || hasAdminBaseGrant) && eligibleAddonTiers.has(String(baseTier))) {
-      const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
-      return { enabled: true, source: "ADDON" as Source, allowance: env.MAX_CODE_ADDON_MONTHLY_ALLOWANCE, ...window };
-    }
+
+  if (codeSubscription?.purchaseSource === "STANDALONE") {
+    const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
+    return { enabled: true, source: "STANDALONE", allowance: env.MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE, ...window };
   }
+
+  const addonBaseEligible = eligibleAddonTiers.has(String(baseTier)) &&
+    (base.isPaidSubscription || base.source === "ADMIN_GRANT");
+  if (codeSubscription?.purchaseSource === "ADDON" && addonBaseEligible) {
+    const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
+    return { enabled: true, source: "ADDON", allowance: env.MAX_CODE_ADDON_MONTHLY_ALLOWANCE, ...window };
+  }
+
   return { enabled: false, source: null, allowance: 0, ...monthlyWindow() };
 }
 
