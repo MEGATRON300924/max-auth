@@ -456,7 +456,7 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
       source: entitlement.source,
       limits: entitlement.plan.limits,
       features: entitlement.plan.features,
-      subscriptionStatus: subscription?.status ?? (entitlement.source === "ADMIN_GRANT" ? "COMPLIMENTARY" : "FREE"),
+      subscriptionStatus: subscription?.status ?? (["ADMIN_GRANT", "OWNER"].includes(entitlement.source) ? "COMPLIMENTARY" : "FREE"),
       currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
       cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
       maxHomePremium: sharedHomeEntitlement || ["PLUS", "PRO", "ULTRA", "ONE"].includes(entitlement.tier),
