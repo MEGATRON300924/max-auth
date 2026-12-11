@@ -1,12 +1,17 @@
 import { Request, Response, NextFunction } from "express";
 import { microsoftService } from "../services/microsoft.service";
 import { env } from "../config/env";
+import { createOAuthBrowserBinding, setOAuthBrowserBindingCookie, clearOAuthBrowserBindingCookie } from "../security/oauthBrowserBinding";
 import { ok } from "../utils/response";
 
 export const microsoftController = {
   async connect(req: Request, res: Response, next: NextFunction) {
     try {
-      const authorizationUrl = await microsoftService.createAuthorizationUrl(req.user!.sub);
+      const binding = createOAuthBrowserBinding();
+      const authorizationUrl = await microsoftService.createAuthorizationUrl(req.user!.sub, binding.hash);
+      const state = new URL(authorizationUrl).searchParams.get("state");
+      if (!state) throw new Error("OAuth provider URL did not contain state");
+      setOAuthBrowserBindingCookie(res, state, binding.value);
       res.setHeader("Cache-Control", "no-store");
       return ok(res, { authorizationUrl });
     } catch (err) { next(err); }
@@ -20,9 +25,11 @@ export const microsoftController = {
         error: typeof req.query.error === "string" ? req.query.error : undefined,
         error_description: typeof req.query.error_description === "string" ? req.query.error_description : undefined,
       }, req);
+      clearOAuthBrowserBindingCookie(res, typeof req.query.state === "string" ? req.query.state : undefined);
       res.setHeader("Cache-Control", "no-store");
       return res.redirect(env.FRONTEND_URL + `/connected-apps?microsoft=${result.status}`);
     } catch (err) {
+      clearOAuthBrowserBindingCookie(res, typeof req.query.state === "string" ? req.query.state : undefined);
       res.setHeader("Cache-Control", "no-store");
       return res.redirect(env.FRONTEND_URL + "/connected-apps?microsoft=error");
     }
