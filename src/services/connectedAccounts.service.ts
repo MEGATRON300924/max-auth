@@ -6,6 +6,7 @@ import { ConnectedProvider } from "@prisma/client";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
 import { singleFlight } from "../utils/singleFlight";
 
@@ -163,12 +164,12 @@ export const connectedAccountsService = {
     await auditService.record("CONNECTED_ACCOUNT_UNLINKED", { userId, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { provider: account.provider } });
   },
 
-  async createSpotifyAuthorizationUrl(userId: string) {
+  async createSpotifyAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
     const verifier = randomBase64Url(64);
     const state = randomBase64Url(32);
     await prisma.oAuthIntegrationState.create({ data: {
-      provider: ConnectedProvider.SPOTIFY, stateHash: stateHash(state), userId, verifierEnc: encrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS),
+      provider: ConnectedProvider.SPOTIFY, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: encrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS),
     } });
     const params = new URLSearchParams({
       response_type: "code", client_id: env.SPOTIFY_CLIENT_ID, redirect_uri: env.SPOTIFY_REDIRECT_URI,
@@ -188,6 +189,7 @@ export const connectedAccountsService = {
     if (!oauthState || oauthState.provider !== ConnectedProvider.SPOTIFY || oauthState.usedAt || oauthState.expiresAt.getTime() <= Date.now()) {
       throw AppError.badRequest("Invalid or expired Spotify authorization state", "SPOTIFY_STATE_INVALID");
     }
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, req.headers.cookie);
     const claimed = await prisma.oAuthIntegrationState.updateMany({
       where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() },
     });
@@ -219,20 +221,20 @@ export const connectedAccountsService = {
     return { status: "connected" as const };
   },
 
-  async createGoogleCalendarAuthorizationUrl(userId: string) {
+  async createGoogleCalendarAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureGoogleConfigured();
     const verifier = randomBase64Url(64);
     const state = randomBase64Url(32);
-    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.GOOGLE, stateHash: stateHash(state), userId, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
+    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.GOOGLE, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
     const params = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI, response_type: "code", access_type: "offline", prompt: "consent", scope: GOOGLE_SCOPES.join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
     return GOOGLE_AUTHORIZE_URL + "?" + params.toString();
   },
 
-  async createYouTubeMusicAuthorizationUrl(userId: string) {
+  async createYouTubeMusicAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureGoogleConfigured();
     const verifier = randomBase64Url(64);
     const state = "ym_" + randomBase64Url(32);
-    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.YOUTUBE_MUSIC, stateHash: stateHash(state), userId, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
+    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.YOUTUBE_MUSIC, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
     const scopes = ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"];
     const params = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI, response_type: "code", access_type: "offline", prompt: "consent", scope: scopes.join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
     return GOOGLE_AUTHORIZE_URL + "?" + params.toString();
@@ -248,6 +250,7 @@ export const connectedAccountsService = {
     const oauthState = await prisma.oAuthIntegrationState.findUnique({ where: { stateHash: stateHash(query.state) } });
     const allowedProviders: ConnectedProvider[] = [ConnectedProvider.GOOGLE, ConnectedProvider.YOUTUBE_MUSIC];
     if (!oauthState || !allowedProviders.includes(oauthState.provider) || oauthState.usedAt || oauthState.expiresAt.getTime() <= Date.now()) throw AppError.badRequest("Invalid or expired Google authorization state", "GOOGLE_STATE_INVALID");
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, req?.headers.cookie);
     const claimed = await prisma.oAuthIntegrationState.updateMany({ where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
     if (claimed.count !== 1) throw AppError.badRequest("Google authorization state has already been used", "GOOGLE_STATE_REPLAYED");
     const verifier = googleDecrypt(oauthState.verifierEnc);
