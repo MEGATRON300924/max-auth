@@ -6,6 +6,7 @@ import { ConnectedProvider } from "@prisma/client";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
 import { singleFlight } from "../utils/singleFlight";
 
@@ -74,14 +75,14 @@ async function requestJson(url: string, options: RequestInit): Promise<any> {
 }
 
 export const microsoftService = {
-  async createAuthorizationUrl(userId: string) {
+  async createAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
     const state = randomState();
     await prisma.oAuthIntegrationState.create({
       data: {
         provider: ConnectedProvider.MICROSOFT,
         stateHash: stateHash(state),
-        userId,
+        userId, browserBindingHash,
         verifierEnc: encrypt("microsoft-oauth"),
         expiresAt: new Date(Date.now() + STATE_TTL_MS),
       },
@@ -113,6 +114,7 @@ export const microsoftService = {
       throw AppError.badRequest("Invalid or expired Microsoft authorization state", "MICROSOFT_STATE_INVALID");
     }
 
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, req.headers.cookie);
     const claimed = await prisma.oAuthIntegrationState.updateMany({
       where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },
