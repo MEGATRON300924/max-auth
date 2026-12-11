@@ -1120,6 +1120,7 @@ model MaxCodeSubscription {
   @@index([userId, status, environment])
   @@index([status, currentPeriodEnd])
   @@map("max_code_subscriptions")
+  payments                 MaxCodePayment[]
 }
 
 model MaxCodeUsagePeriod {
@@ -1191,4 +1192,20 @@ model PaystackWebhookEvent {
   @@index([subscriptionCode, createdAt])
   @@index([status, updatedAt])
   @@map("paystack_webhook_events")
+}
+
+model MaxCodePayment {
+  id                    String   @id @default(uuid()) @db.Uuid
+  maxCodeSubscriptionId String   @db.Uuid
+  subscription          MaxCodeSubscription @relation(fields: [maxCodeSubscriptionId], references: [id], onDelete: Cascade)
+  providerReference     String   @unique
+  amountMinor           Int
+  currency              String   @db.VarChar(3)
+  status                String   @default("SUCCESS") @db.VarChar(16)
+  paidAt                DateTime
+  periodStart           DateTime?
+  periodEnd             DateTime?
+  createdAt             DateTime @default(now())
+  @@index([maxCodeSubscriptionId, paidAt])
+  @@map("max_code_payments")
 }
