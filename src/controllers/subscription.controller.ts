@@ -5,6 +5,7 @@ import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import { paystackService, identifyPaystackWebhookEnvironment } from "../services/paystack.service";
 import { agentOsService, verifyAgentOsWebhook } from "../services/agentos.service";
 import { logger } from "../utils/logger";
+import { maxCodeBillingService } from "../services/maxCodeBilling.service";
 
 export const subscriptionController = {
   async plans(req: Request, res: Response) {
@@ -55,6 +56,14 @@ export const subscriptionController = {
         return res.redirect(303, "https://api.max-ai.name.ng/subscription?payment=error");
       }
 
+      const maxCodePayment = await prisma.maxCodeSubscription.findUnique({
+        where: { providerReference: reference },
+        select: { status: true },
+      });
+      if (maxCodePayment) {
+        const result = maxCodePayment.status === "ACTIVE" || maxCodePayment.status === "CANCEL_AT_PERIOD_END" ? "success" : "processing";
+        return res.redirect(303, "https://api.max-ai.name.ng/subscription?maxCode=" + result);
+      }
       const payment = await prisma.billingPayment.findUnique({
         where: { providerReference: reference },
         select: { environment: true },
@@ -99,7 +108,31 @@ export const subscriptionController = {
         legacySignature: req.get("x-paystack-signature") || undefined,
       });
       if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
-      await paystackService.handleWebhook(req.body, environment);
+      const webhookEvent = req.body?.event;
+      const webhookData = req.body?.data || {};
+      const webhookReference = webhookData.reference;
+      const webhookSubscriptionCode = webhookData.subscription?.subscription_code || webhookData.subscription_code;
+      const isMaxCodeCharge = webhookEvent === "charge.success"
+        ? !!(await prisma.maxCodeSubscription.findFirst({
+            where: {
+              provider: "PAYSTACK", environment,
+              OR: [
+                ...(typeof webhookReference === "string" ? [{ providerReference: webhookReference }] : []),
+                ...(typeof webhookSubscriptionCode === "string" ? [{ providerSubscriptionCode: webhookSubscriptionCode }] : [])
+              ]
+            }
+          }))
+        : false;
+      if (!isMaxCodeCharge) await paystackService.handleWebhook(req.body, environment);
+      await maxCodeBillingService.handlePaystackWebhook(req.body, environment);
+      const baseSubscriptionCode = req.body?.data?.subscription?.subscription_code || req.body?.data?.subscription_code;
+      if (environment === "LIVE" && ["subscription.not_renew", "subscription.disable"].includes(String(webhookEvent)) && typeof baseSubscriptionCode === "string") {
+        const base = await prisma.subscription.findFirst({ where: { provider: "PAYSTACK", environment: "LIVE", providerSubscriptionCode: baseSubscriptionCode }, select: { userId: true } });
+        if (base) {
+          const addon = await prisma.maxCodeSubscription.findFirst({ where: { userId: base.userId, purchaseSource: "ADDON", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE"] } }, select: { id: true } });
+          if (addon) await maxCodeBillingService.cancel(base.userId, "ADDON");
+        }
+      }
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
@@ -110,6 +143,16 @@ export const subscriptionController = {
         return res.status(401).json({ success: false, error: { code: "INVALID_AGENTAOS_SIGNATURE", message: "Webhook signature verification failed." } });
       }
       await agentOsService.handleWebhook(req.body);
+      await maxCodeBillingService.handleAgentOsWebhook(req.body);
+      const agentData = req.body?.data || {};
+      const agentEvent = req.body?.type;
+      if (agentData.livemode === true && ["subscription.canceled", "subscription.updated"].includes(String(agentEvent)) && (agentEvent === "subscription.canceled" || agentData.cancel_at_period_end === true) && typeof agentData.id === "string") {
+        const base = await prisma.subscription.findFirst({ where: { provider: "AGENTAOS", environment: "LIVE", providerSubscriptionCode: agentData.id }, select: { userId: true } });
+        if (base) {
+          const addon = await prisma.maxCodeSubscription.findFirst({ where: { userId: base.userId, purchaseSource: "ADDON", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE"] } }, select: { id: true } });
+          if (addon) await maxCodeBillingService.cancel(base.userId, "ADDON");
+        }
+      }
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
@@ -129,8 +172,14 @@ export const subscriptionController = {
           ? await agentOsService.cancelSubscription(userId)
           : null;
       if (!result) return res.status(409).json({ success: false, error: { code: "UNSUPPORTED_BILLING_PROVIDER", message: "This subscription cannot be cancelled through MAX Auth." } });
+      const addon = await prisma.maxCodeSubscription.findFirst({
+        where: { userId, purchaseSource: "ADDON", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true }
+      });
+      const maxCodeAddon = addon ? await maxCodeBillingService.cancel(userId, "ADDON") : null;
       res.setHeader("Cache-Control", "no-store");
-      return ok(res, result);
+      return ok(res, { ...result, maxCodeAddon });
     } catch (error) { return next(error); }
   },
 

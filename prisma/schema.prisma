@@ -1102,8 +1102,15 @@ model MaxCodeSubscription {
   status                   String   @default("PENDING") @db.VarChar(24)
   provider                 String   @db.VarChar(24)
   environment              String   @default("LIVE") @db.VarChar(10)
+  providerReference        String?  @unique
+  providerPlanCode         String?
   providerCustomerCode     String?
+  providerEmailToken       String?
   providerSubscriptionCode String?  @unique
+  amountMinor              Int
+  currency                 String   @db.VarChar(3)
+  checkoutUrl              String?
+  billingInterval          String   @default("monthly") @db.VarChar(16)
   currentPeriodStart       DateTime?
   currentPeriodEnd         DateTime?
   cancelAtPeriodEnd        Boolean  @default(false)
