@@ -19,24 +19,22 @@ function monthlyWindow(start?: Date | null, end?: Date | null) {
 
 async function resolveEntitlement(userId: string): Promise<Entitlement> {
   const now = new Date();
-  const [base, codeSubscription] = await Promise.all([
-    resolveSubscriptionEntitlement(userId, now),
-    prisma.maxCodeSubscription.findFirst({
-      where: {
-        userId,
-        environment: "LIVE",
-        status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] },
-        currentPeriodEnd: { gt: now }
-      },
-      orderBy: [{ currentPeriodStart: "desc" }, { createdAt: "desc" }]
-    })
-  ]);
-
+  const base = await resolveSubscriptionEntitlement(userId, now);
   const baseTier = base.tier;
   if (baseTier === "ONE") {
     const window = monthlyWindow();
     return { enabled: true, source: "MAX_ONE_INCLUDED", allowance: env.MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE, ...window };
   }
+
+  const codeSubscription = await prisma.maxCodeSubscription.findFirst({
+    where: {
+      userId,
+      environment: "LIVE",
+      status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] },
+      currentPeriodEnd: { gt: now }
+    },
+    orderBy: [{ currentPeriodStart: "desc" }, { createdAt: "desc" }]
+  });
 
   if (codeSubscription?.purchaseSource === "STANDALONE") {
     const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
