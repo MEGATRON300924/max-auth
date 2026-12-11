@@ -158,9 +158,16 @@ describe("Paystack subscription lifecycle regression", () => {
     mocks.prisma.subscription.findFirst.mockResolvedValue(activeSubscription);
     mocks.tx.subscription.findUnique.mockResolvedValue(activeSubscription);
 
-    const result = await paystackService.verifyRecurringCharge(
-      renewal.reference, "SUB_MAX_123", { period_start: "2027-01-01T00:00:00.000Z" }, "LIVE"
-    );
+    mocks.prisma.billingPayment.findUnique.mockResolvedValue(null);
+    const result = await paystackService.handleWebhook({
+      event: "invoice.update",
+      data: {
+        transaction: { reference: renewal.reference },
+        paid: true,
+        subscription: { subscription_code: "SUB_MAX_123" },
+        period_start: "2027-01-01T00:00:00.000Z"
+      }
+    }, "LIVE");
     expect(result.activated).toBe(true);
     expect(mocks.tx.subscriptionPayment.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ providerReference: renewal.reference, amountMinor: 500000, currency: "NGN" })
