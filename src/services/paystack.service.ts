@@ -353,9 +353,6 @@ export const paystackService = {
         if (existing) {
           subscriptionId = existing.id;
           applyEntitlement = !existing.currentPeriodStart || paidAt >= existing.currentPeriodStart;
-          if (existing.status === "CANCELLED" && existing.currentPeriodEnd && paidAt <= existing.currentPeriodEnd) {
-            applyEntitlement = false;
-          }
           await tx.subscription.update({
             where: { id: existing.id },
             data: {
