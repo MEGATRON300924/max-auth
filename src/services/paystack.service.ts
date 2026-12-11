@@ -497,8 +497,8 @@ export const paystackService = {
 
   async cancelSubscription(userId: string) {
     const subscription = await prisma.subscription.findFirst({
-      where: { userId, provider: "PAYSTACK", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
-      orderBy: { createdAt: "desc" },
+      where: { userId, provider: "PAYSTACK", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] }, currentPeriodEnd: { gt: new Date() } },
+      orderBy: [{ currentPeriodStart: "desc" }, { createdAt: "desc" }],
     });
     if (!subscription) throw AppError.notFound("No active Paystack subscription was found.", "SUBSCRIPTION_NOT_FOUND");
     if (subscription.cancelAtPeriodEnd || subscription.status === "CANCEL_AT_PERIOD_END") return { cancelAtPeriodEnd: true, currentPeriodEnd: subscription.currentPeriodEnd };
