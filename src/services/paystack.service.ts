@@ -386,6 +386,97 @@ export const paystackService = {
     return { activated: true, alreadyProcessed: false };
   },
 
+  async verifyRecurringCharge(reference: string, subscriptionCode: string, webhookData: Record<string, any>, environment: BillingEnvironment) {
+    if (!/^[A-Za-z0-9.=\\-]{8,100}$/.test(reference) || !subscriptionCode) return { activated: false };
+    const duplicate = await prisma.subscriptionPayment.findUnique({ where: { providerReference: reference } });
+    if (duplicate) return { activated: true, alreadyProcessed: true };
+    const subscription = await prisma.subscription.findFirst({
+      where: { provider: "PAYSTACK", environment, providerSubscriptionCode: subscriptionCode }
+    });
+    if (!subscription) throw AppError.notFound("Paystack recurring subscription is not linked to a MAX account yet.", "SUBSCRIPTION_NOT_FOUND");
+    const user = await prisma.user.findUnique({ where: { id: subscription.userId }, select: { id: true, email: true, status: true } });
+    if (!user || user.status !== "ACTIVE") throw AppError.notFound("Active MAX Auth account not found.", "ACTIVE_USER_NOT_FOUND");
+
+    const [verified, remote] = await Promise.all([
+      paystackRequest<PaystackTransaction>(`/transaction/verify/${encodeURIComponent(reference)}`, { method: "GET" }, environment),
+      paystackRequest<PaystackSubscription>(`/subscription/${encodeURIComponent(subscriptionCode)}`, { method: "GET" }, environment)
+    ]);
+    const expectedAmount = MAX_PLAN_CATALOG[subscription.tier as MaxPaidPlanCode].monthly.NGN * 100;
+    const expectedPlan = planCodes(environment)[subscription.tier as MaxPaidPlanCode];
+    if (verified.reference !== reference || verified.status !== "success" ||
+        verified.currency !== "NGN" || verified.amount !== expectedAmount ||
+        remote.subscription_code !== subscriptionCode || remote.amount !== expectedAmount ||
+        remote.plan?.plan_code !== expectedPlan) {
+      throw AppError.conflict("The recurring Paystack payment or subscription does not match the MAX plan.", "RENEWAL_VERIFICATION_FAILED");
+    }
+    if (verified.customer?.email && verified.customer.email.toLowerCase() !== user.email.toLowerCase()) {
+      throw AppError.conflict("The recurring payment customer does not match the MAX account.", "PAYMENT_ACCOUNT_MISMATCH");
+    }
+    if (subscription.providerCustomerCode && remote.customer?.customer_code &&
+        subscription.providerCustomerCode !== remote.customer.customer_code) {
+      throw AppError.conflict("The recurring Paystack customer does not match the stored subscription.", "PAYMENT_ACCOUNT_MISMATCH");
+    }
+    if (verified.customer?.customer_code && remote.customer?.customer_code &&
+        verified.customer.customer_code !== remote.customer.customer_code) {
+      throw AppError.conflict("The verified transaction belongs to a different Paystack customer.", "PAYMENT_ACCOUNT_MISMATCH");
+    }
+    if (verified.plan?.plan_code && verified.plan.plan_code !== expectedPlan) {
+      throw AppError.conflict("The recurring payment used a different Paystack plan.", "PAYMENT_PLAN_MISMATCH");
+    }
+
+    const paidAt = validDate(verified.paid_at) ?? new Date();
+    const providerPeriodEnd = validDate(remote.next_payment_date);
+    const invoicePeriodEnd = validDate(webhookData.period_end);
+    const periodEnd = providerPeriodEnd && providerPeriodEnd > paidAt
+      ? providerPeriodEnd
+      : invoicePeriodEnd && invoicePeriodEnd > paidAt
+        ? invoicePeriodEnd
+        : nextMonthlyPeriod(paidAt, subscription.currentPeriodEnd);
+    const periodStart = validDate(webhookData.period_start) ?? subscription.currentPeriodEnd ?? paidAt;
+    const providerStatus = String(remote.status || "").toLowerCase();
+    const cancellationPending = subscription.cancelAtPeriodEnd || ["non-renewing", "cancelled", "completed"].includes(providerStatus);
+    const status = cancellationPending
+      ? (periodEnd > new Date() ? "CANCEL_AT_PERIOD_END" : "CANCELLED")
+      : providerStatus === "attention" ? "PAST_DUE" : "ACTIVE";
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        const already = await tx.subscriptionPayment.findUnique({ where: { providerReference: reference } });
+        if (already) return;
+        const latest = await tx.subscription.findUnique({ where: { id: subscription.id } });
+        if (!latest) throw AppError.notFound("MAX subscription not found.", "SUBSCRIPTION_NOT_FOUND");
+        const isNewerPayment = !latest.currentPeriodStart || paidAt >= latest.currentPeriodStart;
+        await tx.subscriptionPayment.create({
+          data: {
+            subscriptionId: latest.id, provider: "PAYSTACK", environment,
+            providerReference: reference, amountMinor: verified.amount, currency: verified.currency,
+            status: "SUCCESS", paidAt, periodStart, periodEnd
+          }
+        });
+        if (isNewerPayment) {
+          await tx.subscription.update({
+            where: { id: latest.id },
+            data: {
+              status, currentPeriodStart: paidAt, currentPeriodEnd: periodEnd,
+              cancelAtPeriodEnd: cancellationPending,
+              providerCustomerCode: remote.customer?.customer_code || latest.providerCustomerCode
+            }
+          });
+          if (environment === "LIVE" && status !== "CANCELLED") {
+            await tx.user.update({ where: { id: latest.userId }, data: { subscriptionTier: latest.tier } });
+          }
+        }
+      });
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && (error as {code?: string}).code === "P2002") {
+        const already = await prisma.subscriptionPayment.findUnique({ where: { providerReference: reference } });
+        if (already) return { activated: true, alreadyProcessed: true };
+      }
+      throw error;
+    }
+    return { activated: true, alreadyProcessed: false };
+  },
+
   async cancelSubscription(userId: string) {
     const subscription = await prisma.subscription.findFirst({
       where: { userId, provider: "PAYSTACK", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
