@@ -145,8 +145,14 @@ export const subscriptionController = {
           ? await agentOsService.cancelSubscription(userId)
           : null;
       if (!result) return res.status(409).json({ success: false, error: { code: "UNSUPPORTED_BILLING_PROVIDER", message: "This subscription cannot be cancelled through MAX Auth." } });
+      const addon = await prisma.maxCodeSubscription.findFirst({
+        where: { userId, purchaseSource: "ADDON", environment: "LIVE", status: { in: ["ACTIVE", "PAST_DUE", "CANCEL_AT_PERIOD_END"] } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true }
+      });
+      const maxCodeAddon = addon ? await maxCodeBillingService.cancel(userId, "ADDON") : null;
       res.setHeader("Cache-Control", "no-store");
-      return ok(res, result);
+      return ok(res, { ...result, maxCodeAddon });
     } catch (error) { return next(error); }
   },
 
