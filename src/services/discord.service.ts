@@ -5,6 +5,7 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
 import { singleFlight } from "../utils/singleFlight";
 
@@ -50,11 +51,11 @@ async function discordRequest(url: string, init: RequestInit = {}) {
 }
 
 export const discordService = {
-  async createAuthorizationUrl(userId: string) {
+  async createAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
     const state = randomState();
     await prisma.oAuthIntegrationState.create({
-      data: { provider: ConnectedProvider.DISCORD, stateHash: stateHash(state), userId, verifierEnc: encrypt(state), expiresAt: new Date(Date.now() + STATE_TTL_MS) },
+      data: { provider: ConnectedProvider.DISCORD, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: encrypt(state), expiresAt: new Date(Date.now() + STATE_TTL_MS) },
     });
     const params = new URLSearchParams({
       client_id: env.DISCORD_CLIENT_ID, redirect_uri: env.DISCORD_REDIRECT_URI, response_type: "code",
@@ -63,7 +64,7 @@ export const discordService = {
     return DISCORD_AUTHORIZE_URL + "?" + params.toString();
   },
 
-  async handleCallback(query: { code?: string; state?: string; error?: string }) {
+  async handleCallback(query: { code?: string; state?: string; error?: string }, cookieHeader?: string) {
     ensureConfigured();
     if (query.error) {
       if (query.state) await prisma.oAuthIntegrationState.deleteMany({ where: { provider: ConnectedProvider.DISCORD, stateHash: stateHash(query.state) } });
@@ -74,6 +75,7 @@ export const discordService = {
     if (!oauthState || oauthState.provider !== ConnectedProvider.DISCORD || oauthState.usedAt || oauthState.expiresAt.getTime() <= Date.now()) {
       throw AppError.badRequest("Invalid or expired Discord authorization state", "DISCORD_STATE_INVALID");
     }
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, cookieHeader);
     const claimed = await prisma.oAuthIntegrationState.updateMany({ where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
     if (claimed.count !== 1) throw AppError.badRequest("Discord authorization state has already been used", "DISCORD_STATE_REPLAYED");
 
