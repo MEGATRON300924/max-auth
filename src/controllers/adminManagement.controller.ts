@@ -53,11 +53,12 @@ export const adminManagementController = {
       if (!actor.fullAccess && (permissions.some((item: string) => !actor.permissions.includes(item)) || fullAccess)) {
         throw AppError.forbidden("You cannot grant permissions you do not hold");
       }
-      const target = await prisma.user.findUnique({ where: { username: username.toLowerCase() }, select: { id: true, username: true, isAdmin: true, status: true } });
+      const target = await prisma.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } }, select: { id: true, username: true, isAdmin: true, status: true } });
       if (!target) throw AppError.notFound("No MAX user found with that username");
       if (target.status !== "ACTIVE") throw AppError.badRequest("Suspended or inactive accounts cannot become administrators");
       if (target.id === actorId) throw AppError.badRequest("You cannot change your own administrator assignment here");
-      if (target.username.toLowerCase() === "zionopaaje") throw AppError.forbidden("The primary owner assignment is protected");
+      const primaryOwnerId = await getPrimaryOwnerUserId();
+      if (target.id === primaryOwnerId) throw AppError.forbidden("The primary owner assignment is protected");
       if (role === "SUPER_ADMIN" && !fullAccess) throw AppError.badRequest("The Super Admin role requires full access");
       const record = await prisma.$transaction(async (tx) => {
         await tx.user.update({ where: { id: target.id }, data: { isAdmin: true } });
@@ -87,9 +88,10 @@ export const adminManagementController = {
       const actor = await actorAccess(actorId);
       const targetId = req.params.userId;
       if (targetId === actorId) throw AppError.badRequest("You cannot modify your own administrator access");
-      const current = await prisma.adminAccess.findUnique({ where: { userId: targetId }, include: { user: { select: { username: true } } } });
+      const current = await prisma.adminAccess.findUnique({ where: { userId: targetId }, include: { user: { select: { id: true, username: true } } } });
       if (!current) throw AppError.notFound("Administrator assignment not found");
-      if (current.user.username.toLowerCase() === "zionopaaje") throw AppError.forbidden("The primary owner assignment is protected");
+      const primaryOwnerId = await getPrimaryOwnerUserId();
+      if (current.user.id === primaryOwnerId) throw AppError.forbidden("The primary owner assignment is protected");
       if (!actor.fullAccess && (current.fullAccess || current.permissions.some(p => !actor.permissions.includes(p)))) {
         throw AppError.forbidden("You cannot modify an administrator with higher or different privileges");
       }
