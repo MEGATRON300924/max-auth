@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { PrismaClient } = require("@prisma/client");
+const { applyDatabaseConnectionLimit, usernameMigrationCanBeRolledBack } = require("./prestart-recovery");
 
 const KNOWN_PREEXISTING_MIGRATIONS = [
   {
@@ -61,10 +62,31 @@ function runPrisma(args) {
 }
 
 async function recoverKnownPreexistingSchema() {
+  applyDatabaseConnectionLimit(process.env, 1);
   const prisma = new PrismaClient();
   const migrationsToResolve = [];
+  const migrationsToRollback = [];
 
   try {
+    const failedUsernameMigration = await prisma.$queryRaw`
+      SELECT migration_name
+      FROM public."_prisma_migrations"
+      WHERE migration_name = '20261211070000_case_insensitive_usernames'
+        AND finished_at IS NULL
+        AND rolled_back_at IS NULL
+      LIMIT 1
+    `;
+
+    if (failedUsernameMigration.length > 0) {
+      const safeToRollback = await usernameMigrationCanBeRolledBack(prisma);
+      if (!safeToRollback) {
+        throw new Error(
+          "The failed case-insensitive username migration is not in the expected pre-change state. Refusing automatic rollback."
+        );
+      }
+      migrationsToRollback.push("20261211070000_case_insensitive_usernames");
+    }
+
     for (const migration of KNOWN_PREEXISTING_MIGRATIONS) {
       const failed = await prisma.$queryRaw`
         SELECT migration_name
@@ -88,6 +110,13 @@ async function recoverKnownPreexistingSchema() {
     }
   } finally {
     await prisma.$disconnect();
+  }
+
+  for (const migrationName of migrationsToRollback) {
+    console.log(
+      `MAX Auth: verified no partial username migration changes; resolving ${migrationName} as rolled back.`
+    );
+    runPrisma(["migrate", "resolve", "--rolled-back", migrationName]);
   }
 
   for (const migrationName of migrationsToResolve) {
