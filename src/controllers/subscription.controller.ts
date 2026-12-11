@@ -5,6 +5,7 @@ import { MAX_PLAN_CATALOG } from "../config/planCatalog";
 import { paystackService, identifyPaystackWebhookEnvironment } from "../services/paystack.service";
 import { agentOsService, verifyAgentOsWebhook } from "../services/agentos.service";
 import { logger } from "../utils/logger";
+import { maxCodeBillingService } from "../services/maxCodeBilling.service";
 
 export const subscriptionController = {
   async plans(req: Request, res: Response) {
@@ -100,6 +101,7 @@ export const subscriptionController = {
       });
       if (!environment) return res.status(401).json({ success: false, error: { code: "INVALID_PAYSTACK_SIGNATURE", message: "Webhook signature verification failed." } });
       await paystackService.handleWebhook(req.body, environment);
+      await maxCodeBillingService.handlePaystackWebhook(req.body, environment);
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
@@ -110,6 +112,7 @@ export const subscriptionController = {
         return res.status(401).json({ success: false, error: { code: "INVALID_AGENTAOS_SIGNATURE", message: "Webhook signature verification failed." } });
       }
       await agentOsService.handleWebhook(req.body);
+      await maxCodeBillingService.handleAgentOsWebhook(req.body);
       return res.sendStatus(200);
     } catch (error) { return next(error); }
   },
