@@ -66,7 +66,7 @@ describe("Paystack subscription lifecycle regression", () => {
     fetchSpy.mockResolvedValueOnce(response(transaction(pendingPayment.providerReference)) as Response);
     await paystackService.verifyAndActivate(pendingPayment.providerReference);
     expect(mocks.tx.subscription.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: "ACTIVE", providerSubscriptionCode: undefined })
+      data: expect.objectContaining({ status: "ACTIVE", tier: "PRO", userId: "user-1" })
     }));
 
     mocks.prisma.user.findFirst.mockResolvedValue({ id: "user-1" });
