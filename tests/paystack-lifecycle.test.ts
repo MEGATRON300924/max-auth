@@ -103,7 +103,7 @@ describe("Paystack subscription lifecycle regression", () => {
     }));
 
     mocks.prisma.user.findFirst.mockResolvedValue({ id: "user-1" });
-    mocks.prisma.subscription.findFirst.mockResolvedValue({ ...activeSubscription, providerSubscriptionCode: "SUB_LATE" });
+    mocks.prisma.subscription.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...activeSubscription, providerSubscriptionCode: null });
     await paystackService.handleWebhook({
       event: "subscription.create",
       data: {
@@ -114,8 +114,10 @@ describe("Paystack subscription lifecycle regression", () => {
       }
     }, "LIVE");
     expect(mocks.prisma.subscription.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.not.objectContaining({ status: "PENDING" })
+      where: { id: "sub-1" },
+      data: expect.objectContaining({ providerSubscriptionCode: "SUB_LATE" })
     }));
+    expect(mocks.prisma.subscription.create).not.toHaveBeenCalled();
   });
 
   it("links subscription.create first and activates that same pending row after payment verification", async () => {
@@ -136,13 +138,8 @@ describe("Paystack subscription lifecycle regression", () => {
     }));
 
     mocks.tx.subscription.findFirst.mockResolvedValue({ ...activeSubscription, id: "pending-sub", status: "PENDING", currentPeriodStart: null });
-    fetchSpy.mockResolvedValueOnce(response({
-      ...transaction(pendingPayment.providerReference),
-      subscription: { subscription_code: "SUB_MAX_123", next_payment_date: "2027-01-11T00:00:00.000Z" }
-    }) as Response);
-    await paystackService.verifyAndActivate(pendingPayment.providerReference, {
-      subscription: { subscription_code: "SUB_MAX_123" }
-    });
+    fetchSpy.mockResolvedValueOnce(response(transaction(pendingPayment.providerReference)) as Response);
+    await paystackService.verifyAndActivate(pendingPayment.providerReference);
     expect(mocks.tx.subscription.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: "pending-sub" },
       data: expect.objectContaining({ status: "ACTIVE", providerSubscriptionCode: "SUB_MAX_123" })
