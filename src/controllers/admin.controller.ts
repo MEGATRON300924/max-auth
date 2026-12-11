@@ -9,6 +9,7 @@ import { mailService } from "../services/mail.service";
 import { BusinessVerificationStatus } from "@prisma/client";
 import { oauthService } from "../services/oauth.service";
 import { env } from "../config/env";
+import { getPrimaryOwnerUserId } from "../security/primaryOwner";
 function sanitizeBusiness<T extends { emailVerificationTokenHash?: string | null; emailVerificationExpiresAt?: Date | null }>(business: T) {
   const { emailVerificationTokenHash, emailVerificationExpiresAt, ...safe } = business;
   return safe;
@@ -51,8 +52,11 @@ export const adminController = {
     try {
       const ctx = getRequestContext(req);
       const user = await prisma.$transaction(async (tx) => {
-        const target = await tx.user.findUnique({ where: { id: req.params.userId }, select: { id: true } });
+        const target = await tx.user.findUnique({ where: { id: req.params.userId }, select: { id: true, isAdmin: true } });
         if (!target) throw AppError.notFound("User not found");
+        const primaryOwnerId = await getPrimaryOwnerUserId();
+        if (target.id === primaryOwnerId) throw AppError.forbidden("The primary owner account cannot be suspended");
+        if (target.isAdmin) throw AppError.forbidden("Administrator accounts cannot be suspended through user management");
         const revokedAt = new Date();
         const updated = await tx.user.update({ where: { id: target.id }, data: { status: "SUSPENDED" } });
         await tx.session.updateMany({ where: { userId: target.id, isRevoked: false }, data: { isRevoked: true, revokedAt } });
