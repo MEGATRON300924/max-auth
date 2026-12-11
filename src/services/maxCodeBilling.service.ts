@@ -94,15 +94,16 @@ export const maxCodeBillingService = {
           signal: AbortSignal.timeout(12000)
         });
         const payload = await response.json() as { status?: boolean; message?: string; data?: { authorization_url?: string; reference?: string } };
-        if (!response.ok || !payload.status || payload.data?.reference !== reference || !payload.data.authorization_url) fail(payload.message || "Paystack returned an invalid checkout response.", "PAYSTACK_INVALID_RESPONSE");
-        await prisma.maxCodeSubscription.update({ where: { id: record.id }, data: { providerReference: reference, providerPlanCode: plan, checkoutUrl: payload.data.authorization_url } });
-        return { authorizationUrl: payload.data.authorization_url, provider, currency, amountMinor, reference };
+        const checkout = payload.data;
+        if (!response.ok || !payload.status || !checkout || checkout.reference !== reference || !checkout.authorization_url) fail(payload.message || "Paystack returned an invalid checkout response.", "PAYSTACK_INVALID_RESPONSE");
+        await prisma.maxCodeSubscription.update({ where: { id: record.id }, data: { providerReference: reference, providerPlanCode: plan, checkoutUrl: checkout!.authorization_url } });
+        return { authorizationUrl: checkout!.authorization_url, provider, currency, amountMinor, reference };
       }
 
       const linkId = agentOsLink(product);
       if (!linkId) fail("The AgentaOS monthly subscription link for this Max Code product is not configured.", "MAX_CODE_PROVIDER_PLAN_NOT_CONFIGURED");
       const key = mode === "TEST" ? process.env.AGENTAOS_TEST_API_KEY : process.env.AGENTAOS_API_KEY;
-      if (!key) fail("AgentaOS credentials are not configured.", "AGENTAOS_NOT_CONFIGURED");
+      if (!key) throw AppError.conflict("AgentaOS credentials are not configured.", "AGENTAOS_NOT_CONFIGURED");
       const response = await fetch("https://api.agentaos.ai/api/v1/gateway/sessions", {
         method: "POST", headers: { "x-api-key": key, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -139,7 +140,7 @@ export const maxCodeBillingService = {
     } else {
       if (!sub.providerSubscriptionCode) throw AppError.conflict("AgentaOS has not linked a cancellable Max Code subscription yet.", "MAX_CODE_CANCELLATION_UNAVAILABLE");
       const key = sub.environment === "TEST" ? process.env.AGENTAOS_TEST_API_KEY : process.env.AGENTAOS_API_KEY;
-      if (!key) fail("AgentaOS credentials are not configured.", "AGENTAOS_NOT_CONFIGURED");
+      if (!key) throw AppError.conflict("AgentaOS credentials are not configured.", "AGENTAOS_NOT_CONFIGURED");
       const response = await fetch("https://api.agentaos.ai/api/v1/gateway/subscriptions/" + encodeURIComponent(sub.providerSubscriptionCode) + "/cancel", { method: "POST", headers: { "x-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ atPeriodEnd: true }) });
       if (!response.ok) fail("AgentaOS could not cancel Max Code.", "MAX_CODE_CANCELLATION_FAILED");
     }
