@@ -212,6 +212,21 @@ export const paystackService = {
     });
     if (!user || user.status !== "ACTIVE") throw AppError.unauthorized("An active MAX Auth account is required.");
 
+    const pendingCheckout = await prisma.billingPayment.findFirst({
+      where: {
+        userId, provider: "PAYSTACK", environment, tier,
+        status: "PENDING",
+        createdAt: { gte: new Date(Date.now() - 30 * 60 * 1000) }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+    if (pendingCheckout?.checkoutUrl) {
+      return { authorizationUrl: pendingCheckout.checkoutUrl, reference: pendingCheckout.providerReference, reused: true };
+    }
+    if (pendingCheckout) {
+      throw AppError.conflict("A MAX plan checkout is already being prepared. Retry shortly.", "CHECKOUT_ALREADY_PENDING");
+    }
+
     const reference = `MAX${Date.now()}${randomBytes(10).toString("hex")}`;
     const amountMinor = plan.monthly.NGN * 100;
     await prisma.billingPayment.create({
