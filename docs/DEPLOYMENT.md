@@ -16,12 +16,21 @@ DATABASE_URL
 JWT_ACCESS_SECRET       (openssl rand -base64 64)
 JWT_REFRESH_SECRET      (openssl rand -base64 64, DIFFERENT from access secret)
 CSRF_SECRET             (openssl rand -base64 32)
-FRONTEND_URL
+FRONTEND_URL=https://myaccount.max-ai.name.ng
+APP_URL=https://auth.max-ai.name.ng
 CORS_ALLOWED_ORIGINS
 COOKIE_DOMAIN
 COOKIE_SECURE=true      (in production, always true)
 NODE_ENV=production
 ```
+
+For the production MAX Auth web experience, use `https://myaccount.max-ai.name.ng` as
+`FRONTEND_URL`. Keep the authentication API at `https://auth.max-ai.name.ng`; the
+frontend's `NEXT_PUBLIC_API_URL` must point to
+`https://auth.max-ai.name.ng/api/v1`. The legacy `https://api.max-ai.name.ng`
+frontend alias remains supported. Add every first-party MAX product origin that calls
+MAX Auth to `CORS_ALLOWED_ORIGINS`; the backend also maintains an explicit first-party
+origin allowlist.
 
 ## 3a. Deploy on a VPS (recommended for a long-running auth service)
 
