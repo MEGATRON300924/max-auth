@@ -125,8 +125,8 @@ export const maxCodeBillingService = {
     }
   },
 
-  async cancel(userId: string) {
-    const sub = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } }, orderBy: { createdAt: "desc" } });
+  async cancel(userId: string, purchaseSource?: Product) {
+    const sub = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", ...(purchaseSource ? { purchaseSource } : {}), status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] } }, orderBy: { createdAt: "desc" } });
     if (!sub) throw AppError.notFound("No active Max Code subscription was found.", "MAX_CODE_SUBSCRIPTION_NOT_FOUND");
     if (sub.cancelAtPeriodEnd || sub.status === "CANCEL_AT_PERIOD_END") return { cancelAtPeriodEnd: true, currentPeriodEnd: sub.currentPeriodEnd };
     if (sub.provider === "PAYSTACK") {
