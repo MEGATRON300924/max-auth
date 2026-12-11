@@ -415,6 +415,7 @@ model OAuthIntegrationState {
   userId      String   @db.Uuid @map("user_id")
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   verifierEnc String   @map("verifier_enc")
+  browserBindingHash String? @map("browser_binding_hash") @db.VarChar(64)
   expiresAt   DateTime @map("expires_at")
   usedAt      DateTime? @map("used_at")
   createdAt   DateTime @default(now()) @map("created_at")

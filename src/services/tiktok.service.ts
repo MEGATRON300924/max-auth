@@ -5,6 +5,7 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
 import { singleFlight } from "../utils/singleFlight";
 
@@ -58,14 +59,14 @@ async function tokenRequest(form: URLSearchParams) {
 }
 
 export const tiktokService = {
-  async createAuthorizationUrl(userId: string) {
+  async createAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
     const state = random();
     await prisma.oAuthIntegrationState.create({
       data: {
         provider: ConnectedProvider.TIKTOK,
         stateHash: hash(state),
-        userId,
+        userId, browserBindingHash,
         verifierEnc: encrypt(state),
         expiresAt: new Date(Date.now() + STATE_TTL_MS),
       },
@@ -80,7 +81,7 @@ export const tiktokService = {
     return AUTHORIZE_URL + "?" + params.toString();
   },
 
-  async callback(query: { code?: string; state?: string; error?: string; error_description?: string }, ctx: { ipAddress?: string; userAgent?: string }) {
+  async callback(query: { code?: string; state?: string; error?: string; error_description?: string }, ctx: { ipAddress?: string; userAgent?: string }, cookieHeader?: string) {
     ensureConfigured();
     if (query.error) throw AppError.badRequest(query.error_description || "TikTok authorization was cancelled", "TIKTOK_ACCESS_DENIED");
     if (!query.code || !query.state) throw AppError.badRequest("TikTok authorization response was incomplete", "TIKTOK_CALLBACK_INVALID");
@@ -89,6 +90,7 @@ export const tiktokService = {
     if (!oauthState || oauthState.provider !== ConnectedProvider.TIKTOK || oauthState.usedAt || oauthState.expiresAt.getTime() <= Date.now()) {
       throw AppError.badRequest("Invalid or expired TikTok authorization state", "TIKTOK_STATE_INVALID");
     }
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, cookieHeader);
     const claimed = await prisma.oAuthIntegrationState.updateMany({
       where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },

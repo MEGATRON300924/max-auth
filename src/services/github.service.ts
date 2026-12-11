@@ -5,6 +5,7 @@ import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
+import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { isInvalidOAuthRefreshGrant } from "../utils/oauthRefreshError";
 import { singleFlight } from "../utils/singleFlight";
 
@@ -60,14 +61,14 @@ async function githubRequest(url: string, init: RequestInit = {}) {
 }
 
 export const githubService = {
-  async createAuthorizationUrl(userId: string) {
+  async createAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
     const state = randomState();
     await prisma.oAuthIntegrationState.create({
       data: {
         provider: ConnectedProvider.GITHUB,
         stateHash: stateHash(state),
-        userId,
+        userId, browserBindingHash,
         verifierEnc: encrypt(state),
         expiresAt: new Date(Date.now() + STATE_TTL_MS),
       },
@@ -80,7 +81,7 @@ export const githubService = {
     return GITHUB_AUTHORIZE_URL + "?" + params.toString();
   },
 
-  async handleCallback(query: { code?: string; state?: string; error?: string }, ctx: { ipAddress?: string; userAgent?: string }) {
+  async handleCallback(query: { code?: string; state?: string; error?: string }, ctx: { ipAddress?: string; userAgent?: string }, cookieHeader?: string) {
     ensureConfigured();
     if (query.error) {
       if (query.state) await prisma.oAuthIntegrationState.deleteMany({ where: { provider: ConnectedProvider.GITHUB, stateHash: stateHash(query.state) } });
@@ -92,6 +93,7 @@ export const githubService = {
     if (!oauthState || oauthState.provider !== ConnectedProvider.GITHUB || oauthState.usedAt || oauthState.expiresAt.getTime() <= Date.now()) {
       throw AppError.badRequest("Invalid or expired GitHub authorization state", "GITHUB_STATE_INVALID");
     }
+    assertOAuthBrowserBinding(query.state, oauthState.browserBindingHash, cookieHeader);
     const claimed = await prisma.oAuthIntegrationState.updateMany({
       where: { id: oauthState.id, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },

@@ -3,6 +3,7 @@ import { connectedAccountsService } from "../services/connectedAccounts.service"
 import { getRequestContext } from "../utils/requestContext";
 import { ok } from "../utils/response";
 import { env } from "../config/env";
+import { createOAuthBrowserBinding, setOAuthBrowserBindingCookie, clearOAuthBrowserBindingCookie } from "../security/oauthBrowserBinding";
 
 export const connectedAccountsController = {
   async identity(req: Request, res: Response, next: NextFunction) {
@@ -24,7 +25,11 @@ export const connectedAccountsController = {
 
   async youTubeMusicConnect(req: Request, res: Response, next: NextFunction) {
     try {
-      const authorizationUrl = await connectedAccountsService.createYouTubeMusicAuthorizationUrl(req.user!.sub);
+      const binding = createOAuthBrowserBinding();
+      const authorizationUrl = await connectedAccountsService.createYouTubeMusicAuthorizationUrl(req.user!.sub, binding.hash);
+      const state = new URL(authorizationUrl).searchParams.get("state");
+      if (!state) throw new Error("OAuth provider URL did not contain state");
+      setOAuthBrowserBindingCookie(res, state, binding.value);
       res.setHeader("Cache-Control", "no-store");
       return ok(res, { authorizationUrl });
     } catch (err) { next(err); }
@@ -76,7 +81,11 @@ export const connectedAccountsController = {
 
   async googleCalendarConnect(req: Request, res: Response, next: NextFunction) {
     try {
-      const authorizationUrl = await connectedAccountsService.createGoogleCalendarAuthorizationUrl(req.user!.sub);
+      const binding = createOAuthBrowserBinding();
+      const authorizationUrl = await connectedAccountsService.createGoogleCalendarAuthorizationUrl(req.user!.sub, binding.hash);
+      const state = new URL(authorizationUrl).searchParams.get("state");
+      if (!state) throw new Error("OAuth provider URL did not contain state");
+      setOAuthBrowserBindingCookie(res, state, binding.value);
       res.setHeader("Cache-Control", "no-store");
       return ok(res, { authorizationUrl });
     } catch (err) { next(err); }
@@ -89,10 +98,12 @@ export const connectedAccountsController = {
         state: typeof req.query.state === "string" ? req.query.state : undefined,
         error: typeof req.query.error === "string" ? req.query.error : undefined,
       }, req);
+      clearOAuthBrowserBindingCookie(res, typeof req.query.state === "string" ? req.query.state : undefined);
       res.setHeader("Cache-Control", "no-store");
       const queryKey = result.service === "youtube_music" ? "youtube_music" : "google_calendar";
       return res.redirect(env.FRONTEND_URL + `/connected-apps?${queryKey}=${result.status}`);
     } catch (err) {
+      clearOAuthBrowserBindingCookie(res, typeof req.query.state === "string" ? req.query.state : undefined);
       res.setHeader("Cache-Control", "no-store");
       const queryKey = (typeof req.query.state === "string" && req.query.state.startsWith("ym_")) ? "youtube_music" : "google_calendar";
       return res.redirect(env.FRONTEND_URL + `/connected-apps?${queryKey}=error`);
@@ -378,7 +389,11 @@ export const connectedAccountsController = {
 
   async spotifyConnect(req: Request, res: Response, next: NextFunction) {
     try {
-      const authorizationUrl = await connectedAccountsService.createSpotifyAuthorizationUrl(req.user!.sub);
+      const binding = createOAuthBrowserBinding();
+      const authorizationUrl = await connectedAccountsService.createSpotifyAuthorizationUrl(req.user!.sub, binding.hash);
+      const state = new URL(authorizationUrl).searchParams.get("state");
+      if (!state) throw new Error("OAuth provider URL did not contain state");
+      setOAuthBrowserBindingCookie(res, state, binding.value);
       res.setHeader("Cache-Control", "no-store");
       return ok(res, { authorizationUrl });
     } catch (err) {
@@ -396,9 +411,11 @@ export const connectedAccountsController = {
         },
         req,
       );
+      clearOAuthBrowserBindingCookie(res, typeof req.query.state === "string" ? req.query.state : undefined);
       res.setHeader("Cache-Control", "no-store");
       return res.redirect(env.FRONTEND_URL + `/connected-apps?spotify=${result.status}`);
     } catch (err) {
+      clearOAuthBrowserBindingCookie(res, typeof req.query.state === "string" ? req.query.state : undefined);
       res.setHeader("Cache-Control", "no-store");
       return res.redirect(env.FRONTEND_URL + "/connected-apps?spotify=error");
     }
