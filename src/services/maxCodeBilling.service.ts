@@ -21,7 +21,7 @@ async function currentPaystackMode(): Promise<Mode> {
 async function getUser(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, username: true, fullName: true, country: true, pricingCountry: true, status: true } });
   if (!user || user.status !== "ACTIVE") throw AppError.unauthorized("An active MAX Auth account is required.");
-  const country = (user.pricingCountry || user.country || "").toUpperCase();
+  const country = (user.country || user.pricingCountry || "").trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw AppError.conflict("Set your country in MAX Auth before purchasing Max Code.", "COUNTRY_NOT_SET");
   return { user, country };
 }
