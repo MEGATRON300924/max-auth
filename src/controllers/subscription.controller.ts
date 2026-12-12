@@ -10,9 +10,11 @@ import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlem
 
 export const subscriptionController = {
   async plans(req: Request, res: Response) {
-    const country = req.user
-      ? (await prisma.user.findUnique({ where: { id: req.user.sub }, select: { country: true } }))?.country?.toUpperCase() ?? null
+    const account = req.user
+      ? await prisma.user.findUnique({ where: { id: req.user.sub }, select: { country: true, pricingCountry: true } })
       : null;
+    // Keep base-plan billing aligned with the pricing country used by Max Code.
+    const country = (account?.pricingCountry || account?.country || null)?.trim().toUpperCase() ?? null;
     const currency = country === "NG" ? "NGN" : "USD";
     const provider = country === "NG" ? "PAYSTACK" : "AGENTAOS";
     const plans = Object.values(MAX_PLAN_CATALOG).map((plan) => ({
@@ -32,9 +34,9 @@ export const subscriptionController = {
       }
       const account = await prisma.user.findUnique({
         where: { id: req.user!.sub },
-        select: { country: true },
+        select: { country: true, pricingCountry: true },
       });
-      const country = account?.country?.trim().toUpperCase();
+      const country = (account?.pricingCountry || account?.country)?.trim().toUpperCase();
       if (!country || !/^[A-Z]{2}$/.test(country)) {
         return res.status(409).json({ success: false, error: { code: "COUNTRY_NOT_SET", message: "Set your country in your MAX Account before choosing a subscription." } });
       }
