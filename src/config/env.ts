@@ -35,7 +35,8 @@ export const env = {
   PAYSTACK_TEST_PLAN_PRO: optional("PAYSTACK_TEST_PLAN_PRO", ""),
   PAYSTACK_PLAN_ULTRA: optional("PAYSTACK_PLAN_ULTRA", "PLN_lzuy2s2p0eldp02"),
   PAYSTACK_TEST_PLAN_ULTRA: optional("PAYSTACK_TEST_PLAN_ULTRA", ""),
-  PAYSTACK_PLAN_ONE: optional("PAYSTACK_PLAN_ONE", "PLN_q2icyx5ym6znd7u"),
+  // Keep compatibility with the existing Render key while standardising on PAYSTACK_PLAN_ONE.
+  PAYSTACK_PLAN_ONE: optional("PAYSTACK_PLAN_ONE", optional("PAYSTACK_PLAN_MAX_ONE", "PLN_q2icyx5ym6znd7u")),
   PAYSTACK_TEST_PLAN_ONE: optional("PAYSTACK_TEST_PLAN_ONE", ""),
   MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE: parseInt(optional("MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE", "500"), 10),
   MAX_CODE_ADDON_MONTHLY_ALLOWANCE: parseInt(optional("MAX_CODE_ADDON_MONTHLY_ALLOWANCE", "100"), 10),
