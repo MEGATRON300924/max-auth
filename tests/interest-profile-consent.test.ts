@@ -20,7 +20,8 @@ describe("interest profile consent", () => {
     transaction.mockImplementation((callback: (value: typeof tx) => unknown) => callback(tx));
     tx.user.findUnique.mockResolvedValue({ id: "user-1", status: "ACTIVE" });
     tx.aIProfile.findUnique.mockResolvedValue({
-      preferences: { theme: "dark", personalization: { otherSetting: true } }
+      preferences: { theme: "dark", personalization: { otherSetting: true } },
+      connectedServices: { TIKTOK: { creatorVideoTitles: ["old signal"] } }
     });
     tx.aIProfile.upsert.mockImplementation(async (args) => ({ userId: "user-1", ...args.update }));
     tx.auditLog.create.mockResolvedValue({ id: "audit-1" });
@@ -52,6 +53,7 @@ describe("interest profile consent", () => {
 
     expect(result.enabled).toBe(false);
     expect(preferences.theme).toBe("dark");
+    expect(tx.aIProfile.upsert.mock.calls[0][0].update.connectedServices).toEqual({});
     expect(preferences.personalization.interestProfile).toMatchObject({
       enabled: false,
       revokedAt: expect.any(String),
