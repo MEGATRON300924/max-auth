@@ -8,6 +8,7 @@ import { authenticateMaxService } from "../middleware/serviceAuthenticate";
 import { personalizationController } from "../controllers/personalization.controller";
 import { internalGoogleController } from "../controllers/internalGoogle.controller";
 import { internalSpotifyController } from "../controllers/internalSpotify.controller";
+import { tiktokService } from "../services/tiktok.service";
 import { mailService } from "../services/mail.service";
 import { env } from "../config/env";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
@@ -366,6 +367,21 @@ router.get("/users/:userId/google/youtube/subscriptions", internalGoogleControll
 router.get("/users/:userId/google/youtube/search", internalGoogleController.youtubeSearch);
 router.get("/users/:userId/google/youtube/videos", internalGoogleController.youtubeVideos);
 
+
+router.get("/users/:userId/tiktok/me", async (req, res, next) => {
+  try {
+    const profile = await tiktokService.me(req.params.userId);
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { profile });
+  } catch (error) { next(error); }
+});
+router.get("/users/:userId/tiktok/videos", async (req, res, next) => {
+  try {
+    const videos = await tiktokService.videos(req.params.userId);
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, videos);
+  } catch (error) { next(error); }
+});
 
 router.get("/users/:userId/spotify/search", internalSpotifyController.search);
 router.get("/users/:userId/spotify/me", internalSpotifyController.me);
