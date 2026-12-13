@@ -136,3 +136,18 @@ Google Cloud must have the required APIs enabled for the scopes/features being u
 `https://auth.max-ai.name.ng/api/v1/connected-accounts/google/calendar/callback`
 
 The Google verification/demo-video step can remain pending until the product is ready for submission.
+
+## Explicit consent for derived interest profiles
+
+MAX Auth exposes an authenticated account-owner control:
+
+- `PATCH /api/v1/profile/ai/interest-profile-consent`
+- Request body: `{ "enabled": true }` to grant consent or `{ "enabled": false }` to revoke it.
+
+The consent state is returned in the internal personalization snapshot at:
+
+`profile.preferences.personalization.interestProfile.enabled`
+
+Only the exact boolean value `true` authorizes MAX Backend to persist derived cross-service interest signals. Missing, malformed or false values mean no consent. Linking a provider account authorizes the provider scopes shown during OAuth, but is not by itself consent to build a persistent cross-service interest profile.
+
+On revocation, MAX Auth clears the cached derived `connectedServices` signals in the same transaction as the consent change and records an audit event. MAX Backend must stop future signal writes and omit cached derived service signals from model context. User-authored interests and preferences remain separate and are not erased by this control.
