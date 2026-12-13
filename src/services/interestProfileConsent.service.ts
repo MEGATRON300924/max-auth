@@ -24,7 +24,7 @@ export const interestProfileConsentService = {
 
       const current = await tx.aIProfile.findUnique({
         where: { userId },
-        select: { preferences: true }
+        select: { preferences: true, connectedServices: true }
       });
       const preferences = asRecord(current?.preferences);
       const personalization = asRecord(preferences.personalization);
@@ -47,8 +47,15 @@ export const interestProfileConsentService = {
 
       const profile = await tx.aIProfile.upsert({
         where: { userId },
-        create: { userId, preferences: nextPreferences as Prisma.InputJsonValue },
-        update: { preferences: nextPreferences as Prisma.InputJsonValue }
+        create: {
+          userId,
+          preferences: nextPreferences as Prisma.InputJsonValue,
+          ...(!enabled ? { connectedServices: {} as Prisma.InputJsonValue } : {})
+        },
+        update: {
+          preferences: nextPreferences as Prisma.InputJsonValue,
+          ...(!enabled ? { connectedServices: {} as Prisma.InputJsonValue } : {})
+        }
       });
 
       await tx.auditLog.create({
