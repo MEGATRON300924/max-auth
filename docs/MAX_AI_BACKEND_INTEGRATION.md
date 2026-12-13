@@ -136,3 +136,21 @@ Google Cloud must have the required APIs enabled for the scopes/features being u
 `https://auth.max-ai.name.ng/api/v1/connected-accounts/google/calendar/callback`
 
 The Google verification/demo-video step can remain pending until the product is ready for submission.
+
+## TikTok service bridge
+
+MAX Auth exposes a server-to-server TikTok bridge for the authenticated MAX user. Every request must use the internal service-authentication boundary and include both headers:
+
+- `X-MAX-Auth-Service-Token: <MAX_AUTH_SERVICE_TOKEN>`
+- `X-MAX-User-Id: <user UUID>`
+
+Endpoints (base path `/api/v1/internal`):
+
+- `GET /users/:userId/tiktok/me` — returns the connected account's basic profile fields (`open_id`, `avatar_url`, `display_name`).
+- `GET /users/:userId/tiktok/videos` — returns up to 20 videos published by the connected account, including available title, description, creation time, duration and provider URLs.
+
+MAX Auth resolves the user's encrypted TikTok credentials, refreshes them server-side when required, and retries an API request once after an upstream 401. A provider `invalid_grant` marks the connection `REAUTH_REQUIRED`; unrelated transient provider failures must not be treated as revoked consent. Responses never include access tokens, refresh tokens, client secrets or encryption material.
+
+The current approved TikTok scopes are `user.info.basic` and `video.list`. These scopes do **not** provide liked videos, watch history or For You feed activity. MAX may use the account holder's own published videos as creator/content signals, but must not describe those signals as proof of what the person watches, likes, endorses or is interested in. Any interest profile derived from these signals must remain labelled by source and confidence, and must respect the user's personalisation/consent settings.
+
+The backend must not call TikTok directly or persist provider credentials. It should request only the fields needed for the current intent, keep provider payloads out of logs, and treat unavailable/re-auth-required connections as a recoverable integration state rather than a reason to discard the conversation.

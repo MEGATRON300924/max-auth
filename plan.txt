@@ -419,3 +419,8 @@ MAX Auth Google Contacts expansion (2026-12-10): Added People API contact search
 - Not merged or deployed. Do not apply the migration or deploy until the existing shared Prisma migration-ledger/release gate has been reviewed. No production secrets or OAuth client IDs were changed.
 
 - Process note: a helper-only commit `ce9ac96ff6a498f06694f8a97aeb3efb703b3ef3` was inadvertently created on main before the branch argument was supplied. It added only the unreferenced helper module; no provider callback or connect route was changed by that commit. Render deployment `dep-dcdq23vlot8c73buscp0` for that commit ended `update_failed`; the latest confirmed live deployment remains the earlier commit `7b119fd6a172d2caeb2e61ff1d4bab30dffd6c36`. This mistake is disclosed and the actual feature implementation is isolated in PR #101.
+
+## MAX Intelligence Core — TikTok service bridge contract (2026-12-13)
+- Documented the existing MAX Auth -> MAX Backend TikTok bridge: service-token and MAX-user binding headers, profile/video endpoints, server-side credential refresh, response boundaries, and currently approved TikTok scopes.
+- Explicitly documented that TikTok's current scopes expose basic profile data and the user's own published videos only; liked videos, watch history and For You feed activity are unavailable. Own-video metadata is a creator/content signal, not proof of personal viewing or endorsement.
+- No provider scopes, OAuth clients, secrets, database schema, user records or production configuration changed.
