@@ -4,6 +4,7 @@ import { spotlightReviewAccessController } from "../controllers/spotlightReviewA
 import { authenticateProfile } from "../middleware/authenticateProfile";
 import { validate } from "../middleware/validate";
 import { updateProfileSchema, updateAIProfileSchema } from "../validators/profile.validators";
+import { updateInterestProfileConsentSchema } from "../validators/interestProfileConsent.validators";
 
 const router = Router();
 
@@ -45,5 +46,18 @@ router.get("/ai", profileController.getAIProfile);
  *     summary: Update the AI personalization profile
  */
 router.patch("/ai", validate(updateAIProfileSchema), profileController.updateAIProfile);
+
+/**
+ * @openapi
+ * /profile/ai/interest-profile-consent:
+ *   patch:
+ *     tags: [Profile]
+ *     summary: Grant or revoke consent for derived interest profiling
+ */
+router.patch(
+  "/ai/interest-profile-consent",
+  validate(updateInterestProfileConsentSchema),
+  profileController.updateInterestProfileConsent
+);
 
 export default router;
