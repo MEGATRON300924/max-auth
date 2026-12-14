@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, raw } from "express";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
@@ -328,6 +328,8 @@ router.post("/users/:userId/google/calendar/events", internalGoogleController.cr
 router.patch("/users/:userId/google/calendar/events/:eventId", internalGoogleController.updateCalendarEvent);
 router.delete("/users/:userId/google/calendar/events/:eventId", internalGoogleController.deleteCalendarEvent);
 
+router.put("/users/:userId/google/drive/upload", raw({ type: "application/octet-stream", limit: "25mb" }), internalGoogleController.uploadDriveBinary);
+router.get("/users/:userId/google/drive/files/:fileId/content", internalGoogleController.downloadDriveBinary);
 router.get("/users/:userId/google/drive/files", internalGoogleController.driveFiles);
 router.get("/users/:userId/google/drive/files/:fileId", internalGoogleController.driveFile);
 router.post("/users/:userId/google/drive/files", internalGoogleController.createDriveFile);
