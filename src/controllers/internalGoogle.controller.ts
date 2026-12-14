@@ -65,6 +65,22 @@ export const internalGoogleController = {
     catch (err) { next(err); }
   },
 
+  async uploadDriveBinary(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!Buffer.isBuffer(req.body)) return res.status(400).json({ success: false, error: { code: "GOOGLE_DRIVE_UPLOAD_BODY_REQUIRED", message: "A binary file body is required." } });
+      const name = typeof req.query.name === "string" ? req.query.name : "";
+      const mimeType = typeof req.query.mimeType === "string" ? req.query.mimeType : "application/octet-stream";
+      const parentId = typeof req.query.parentId === "string" ? req.query.parentId : undefined;
+      const file = await connectedAccountsService.uploadGoogleDriveBinary(req.params.userId, { name, mimeType, content: req.body, parentId });
+      return ok(res, { file }, 201);
+    } catch (err) { next(err); }
+  },
+
+  async downloadDriveBinary(req: Request, res: Response, next: NextFunction) {
+    try { return ok(res, { file: await connectedAccountsService.downloadGoogleDriveBinary(req.params.userId, req.params.fileId) }); }
+    catch (err) { next(err); }
+  },
+
   async createDoc(req: Request, res: Response, next: NextFunction) {
     try { return ok(res, { document: await connectedAccountsService.createGoogleDoc(req.params.userId, String(req.body?.title || "")) }, 201); }
     catch (err) { next(err); }
