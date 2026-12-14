@@ -490,11 +490,12 @@ export const connectedAccountsService = {
 
   async uploadGoogleDriveBinary(userId: string, input: { name: string; mimeType: string; content: Buffer; parentId?: string }) {
     const name = input.name.trim().replace(/[\\/\\\\]/g, "_").slice(0, 240);
+    const mimeType = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(input.mimeType) ? input.mimeType : "application/octet-stream";
     if (!name || !input.content.length || input.content.length > 25 * 1024 * 1024) {
       throw AppError.badRequest("A filename and file content up to 25 MB are required", "GOOGLE_DRIVE_UPLOAD_INVALID");
     }
     const boundary = "max-drive-" + crypto.randomBytes(18).toString("hex");
-    const metadata: Record<string, unknown> = { name, mimeType: input.mimeType || "application/octet-stream" };
+    const metadata: Record<string, unknown> = { name, mimeType };
     if (input.parentId) metadata.parents = [input.parentId];
     const prefix = Buffer.from("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: " + (input.mimeType || "application/octet-stream") + "\r\n\r\n");
     const suffix = Buffer.from("\r\n--" + boundary + "--");
@@ -524,7 +525,7 @@ export const connectedAccountsService = {
     }
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length > 25 * 1024 * 1024) throw AppError.badRequest("This file exceeds the 25 MB MAX storage limit", "GOOGLE_DRIVE_FILE_TOO_LARGE");
-    return { name: metadata?.name || "file", mimeType: metadata?.mimeType || "application/octet-stream", size: bytes.length, contentBase64: bytes.toString("base64") };
+    return { name: metadata?.name || "file", mimeType: metadata?.mimeType || "application/octet-stream", parents: metadata?.parents || [], size: bytes.length, contentBase64: bytes.toString("base64") };
   },
 
   async createGoogleDoc(userId: string, title: string) {
