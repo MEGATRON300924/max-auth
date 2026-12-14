@@ -36,12 +36,12 @@ export const internalGoogleController = {
   },
 
   async driveFiles(req: Request, res: Response, next: NextFunction) {
-    try { return ok(res, { files: await connectedAccountsService.listGoogleDriveFiles(req.params.userId, {
+    try { return ok(res, await connectedAccountsService.listGoogleDriveFiles(req.params.userId, {
       q: typeof req.query.q === "string" ? req.query.q : undefined,
       pageSize: typeof req.query.pageSize === "string" ? Number(req.query.pageSize) : undefined,
       pageToken: typeof req.query.pageToken === "string" ? req.query.pageToken : undefined,
       orderBy: typeof req.query.orderBy === "string" ? req.query.orderBy : undefined,
-    }) }); }
+    })); }
     catch (err) { next(err); }
   },
 
