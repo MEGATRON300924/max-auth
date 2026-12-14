@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { userService } from "../services/user.service";
 import { ok, sanitizeUser } from "../utils/response";
 import { getRequestContext } from "../utils/requestContext";
+import { interestProfileConsentService } from "../services/interestProfileConsent.service";
 
 export const profileController = {
   async getProfile(req: Request, res: Response, next: NextFunction) {
@@ -27,6 +28,22 @@ export const profileController = {
     try {
       const profile = await userService.getAIProfile(req.user!.sub);
       return ok(res, { aiProfile: profile });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async updateInterestProfileConsent(req: Request, res: Response, next: NextFunction) {
+    try {
+      const ctx = getRequestContext(req);
+      const result = await interestProfileConsentService.update(req.user!.sub, req.body.enabled, ctx);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { interestProfileConsent: {
+        enabled: result.enabled,
+        consentedAt: result.consentedAt,
+        revokedAt: result.revokedAt,
+        updatedAt: result.updatedAt
+      } });
     } catch (err) {
       next(err);
     }

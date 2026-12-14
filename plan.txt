@@ -419,3 +419,10 @@ MAX Auth Google Contacts expansion (2026-12-10): Added People API contact search
 - Not merged or deployed. Do not apply the migration or deploy until the existing shared Prisma migration-ledger/release gate has been reviewed. No production secrets or OAuth client IDs were changed.
 
 - Process note: a helper-only commit `ce9ac96ff6a498f06694f8a97aeb3efb703b3ef3` was inadvertently created on main before the branch argument was supplied. It added only the unreferenced helper module; no provider callback or connect route was changed by that commit. Render deployment `dep-dcdq23vlot8c73buscp0` for that commit ended `update_failed`; the latest confirmed live deployment remains the earlier commit `7b119fd6a172d2caeb2e61ff1d4bab30dffd6c36`. This mistake is disclosed and the actual feature implementation is isolated in PR #101.
+
+## MAX Intelligence Core — explicit interest-profile consent (2026-12-13)
+- Added an authenticated MAX Auth endpoint to grant or revoke consent for derived interest profiling: `PATCH /api/v1/profile/ai/interest-profile-consent` with a strict boolean `enabled` value.
+- Stores consent state, grant/revocation timestamps and version inside the existing AIProfile preferences JSON; preserves unrelated preferences and requires an ACTIVE MAX Account.
+- Records each consent change in the existing audit log using PROFILE_UPDATED metadata identifying the interest-profile feature and grant/revoke action.
+- No database migration, new secret, OAuth scope, production configuration or deployment is required.
+- MAX Backend must treat this consent as the gate for persistent derived-interest collection; connected-account linking alone is not consent to build a cross-service interest profile.
