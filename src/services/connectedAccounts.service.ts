@@ -488,6 +488,45 @@ export const connectedAccountsService = {
     return { status: "deleted" as const };
   },
 
+  async uploadGoogleDriveBinary(userId: string, input: { name: string; mimeType: string; content: Buffer; parentId?: string }) {
+    const name = input.name.trim().replace(/[\\/\\\\]/g, "_").slice(0, 240);
+    if (!name || !input.content.length || input.content.length > 25 * 1024 * 1024) {
+      throw AppError.badRequest("A filename and file content up to 25 MB are required", "GOOGLE_DRIVE_UPLOAD_INVALID");
+    }
+    const boundary = "max-drive-" + crypto.randomBytes(18).toString("hex");
+    const metadata: Record<string, unknown> = { name, mimeType: input.mimeType || "application/octet-stream" };
+    if (input.parentId) metadata.parents = [input.parentId];
+    const prefix = Buffer.from("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: " + (input.mimeType || "application/octet-stream") + "\r\n\r\n");
+    const suffix = Buffer.from("\r\n--" + boundary + "--");
+    const body = Buffer.concat([prefix, input.content, suffix]);
+    return this.googleApiRequest(userId, "https://www.googleapis.com/upload/drive/v3", "/files?uploadType=multipart&fields=id,name,mimeType,size,parents,createdTime,modifiedTime", ["https://www.googleapis.com/auth/drive"], {
+      method: "POST",
+      headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+      body,
+    });
+  },
+
+  async downloadGoogleDriveBinary(userId: string, fileId: string) {
+    if (!fileId.trim()) throw AppError.badRequest("Drive file ID is required", "GOOGLE_DRIVE_FILE_ID_REQUIRED");
+    const metadata = await this.getGoogleDriveFile(userId, fileId, false);
+    const request = async (token: string) => fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media", {
+      headers: { Authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(30000),
+    });
+    let token = await this.googleAccessToken(userId, ["https://www.googleapis.com/auth/drive"]);
+    let response = await request(token);
+    if (response.status === 401) {
+      token = await this.googleAccessToken(userId, ["https://www.googleapis.com/auth/drive"], true, token);
+      response = await request(token);
+    }
+    if (!response.ok) {
+      throw AppError.badRequest("Google Drive could not download this file", "GOOGLE_DRIVE_DOWNLOAD_FAILED", { status: response.status });
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 25 * 1024 * 1024) throw AppError.badRequest("This file exceeds the 25 MB MAX storage limit", "GOOGLE_DRIVE_FILE_TOO_LARGE");
+    return { name: metadata?.name || "file", mimeType: metadata?.mimeType || "application/octet-stream", size: bytes.length, contentBase64: bytes.toString("base64") };
+  },
+
   async createGoogleDoc(userId: string, title: string) {
     const normalizedTitle = title.trim().slice(0, 200);
     if (!normalizedTitle) throw AppError.badRequest("Google Docs document title is required", "GOOGLE_DOC_TITLE_REQUIRED");
