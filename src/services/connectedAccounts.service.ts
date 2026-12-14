@@ -497,7 +497,7 @@ export const connectedAccountsService = {
     const boundary = "max-drive-" + crypto.randomBytes(18).toString("hex");
     const metadata: Record<string, unknown> = { name, mimeType };
     if (input.parentId) metadata.parents = [input.parentId];
-    const prefix = Buffer.from("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: " + (input.mimeType || "application/octet-stream") + "\r\n\r\n");
+    const prefix = Buffer.from("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: " + mimeType + "\r\n\r\n");
     const suffix = Buffer.from("\r\n--" + boundary + "--");
     const body = Buffer.concat([prefix, input.content, suffix]);
     return this.googleApiRequest(userId, "https://www.googleapis.com/upload/drive/v3", "/files?uploadType=multipart&fields=id,name,mimeType,size,parents,createdTime,modifiedTime", ["https://www.googleapis.com/auth/drive"], {
