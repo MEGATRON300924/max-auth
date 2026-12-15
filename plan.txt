@@ -426,3 +426,13 @@ MAX Auth Google Contacts expansion (2026-12-10): Added People API contact search
 - Records each consent change in the existing audit log using PROFILE_UPDATED metadata identifying the interest-profile feature and grant/revoke action.
 - No database migration, new secret, OAuth scope, production configuration or deployment is required.
 - MAX Backend must treat this consent as the gate for persistent derived-interest collection; connected-account linking alone is not consent to build a cross-service interest profile.
+
+
+## Production startup connection-pool incident — 2026-12-15
+- Render deployment for commit 68c61e5e6900d22e412ab8707373d319ab4cc3d8 built successfully but failed during startup.
+- Render logs identify PostgreSQL/Supabase session-pool exhaustion: EMAXCONNSESSION, max clients reached, pool_size 15. Prisma startup queries then failed and MAX Auth exited with status 1.
+- The prestart migration process already caps its own connection URL to one connection. The runtime PrismaClient previously used DATABASE_URL without a production connection cap, so the normal Prisma pool could still compete for the small shared Supabase session pool during rolling deploys.
+- Added a production-only Prisma connection URL cap of three connections per MAX Auth process. Existing lower connection_limit values are preserved; higher values are capped. Other URL parameters are retained. Development/test URLs remain unchanged.
+- Added unit tests for default cap, existing query-parameter preservation, respecting lower configured caps, and rejecting invalid caps.
+- No production DATABASE_URL, Supabase pool settings, migrations, or OAuth client records were modified.
+- Pending: CI, PR review/merge, successful Render deployment, and live OAuth client tester / Schools login verification. The current Render deployment remains on the last successful release until a successful deployment is confirmed.
