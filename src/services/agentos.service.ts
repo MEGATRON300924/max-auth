@@ -89,8 +89,9 @@ export const agentOsService = {
       checkout_url?: string;
       status?: string;
     }>("/gateway/sessions", {
+      // The payment link owns its settlement currency (the current MAX links
+      // are USDC). Do not send a conflicting currency override here.
       linkId,
-      currency: "USD",
       buyerEmail: user.email,
       buyerName: user.fullName || user.username,
       description: `MAX ${MAX_PLAN_CATALOG[tier].name} monthly subscription`,
@@ -120,7 +121,7 @@ export const agentOsService = {
         environment,
         providerReference: session.session_id,
         amountMinor,
-        currency: "USD",
+        currency: "USDC",
         tier,
         billingInterval: "monthly",
         status: "PENDING",
@@ -163,7 +164,11 @@ export const agentOsService = {
         const subscriptionId = typeof metadata.subscriptionId === "string" ? metadata.subscriptionId : null;
         const customerId = typeof metadata.customerId === "string" ? metadata.customerId : null;
         const renewal = metadata.subscriptionCycle === true;
-        if (typeof sessionId !== "string" || data.currency !== "USD") return;
+        // AgentaOS currently reports the configured MAX payment-link currency
+        // as USDC. Accept USD as well for legacy links, but persist the actual
+        // provider-reported currency rather than silently labelling USDC as USD.
+        const paymentCurrency = typeof data.currency === "string" ? data.currency.toUpperCase() : "";
+        if (typeof sessionId !== "string" || !["USD", "USDC"].includes(paymentCurrency)) return;
         const existingPayment = await prisma.billingPayment.findUnique({ where: { providerReference: sessionId } });
         const existingSubscription = subscriptionId
           ? await prisma.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionId, provider: "AGENTAOS" } })
@@ -196,7 +201,7 @@ export const agentOsService = {
                 environment,
                 providerReference: sessionId,
                 amountMinor,
-                currency: "USD",
+                currency: paymentCurrency,
                 tier,
                 billingInterval: "monthly",
                 status: "SUCCESS",
@@ -255,7 +260,11 @@ export const agentOsService = {
         }
         if (!subscription) return;
         const tier = tierForLink(data.link_id) || subscription.tier as MaxPaidPlanCode;
-        const status = event.type === "subscription.created" ? (subscription.status === "ACTIVE" ? "ACTIVE" : "PENDING")
+        // AgentaOS emits subscription.created only once the subscription is
+        // active or trialing. Treat it as an entitlement event instead of
+        // leaving first-time subscribers stuck in PENDING.
+        const status = event.type === "subscription.created"
+          ? (data.status === "active" || data.status === "trialing" || !data.status ? "ACTIVE" : "PENDING")
           : event.type === "subscription.payment_failed" ? "PAST_DUE"
           : event.type === "subscription.canceled" ? "CANCELLED"
           : data.status === "trialing" || data.status === "active" ? "ACTIVE"
