@@ -12,7 +12,9 @@ const fail = (message: string, code: string): never => { throw AppError.conflict
 const paystackPlan = (product: Product, mode: Mode) => product === "STANDALONE"
   ? (mode === "TEST" ? env.PAYSTACK_TEST_MAX_CODE_STANDALONE_PLAN || env.PAYSTACK_MAX_CODE_STANDALONE_PLAN : env.PAYSTACK_MAX_CODE_STANDALONE_PLAN)
   : (mode === "TEST" ? env.PAYSTACK_TEST_MAX_CODE_ADDON_PLAN || env.PAYSTACK_MAX_CODE_ADDON_PLAN : env.PAYSTACK_MAX_CODE_ADDON_PLAN);
-const agentOsLink = (product: Product) => product === "STANDALONE" ? env.AGENTAOS_MAX_CODE_STANDALONE_LINK : env.AGENTAOS_MAX_CODE_ADDON_LINK;
+const agentOsLink = (product: Product, mode: Mode) => product === "STANDALONE"
+  ? (mode === "TEST" ? env.AGENTAOS_TEST_MAX_CODE_STANDALONE_LINK : env.AGENTAOS_MAX_CODE_STANDALONE_LINK)
+  : (mode === "TEST" ? env.AGENTAOS_TEST_MAX_CODE_ADDON_LINK : env.AGENTAOS_MAX_CODE_ADDON_LINK);
 
 async function currentPaystackMode(): Promise<Mode> {
   const setting = await prisma.systemSetting.findUnique({ where: { key: "paystack_test_mode_enabled" } });
@@ -80,7 +82,7 @@ export const maxCodeBillingService = {
 
     const provider = country === "NG" ? "PAYSTACK" : "AGENTAOS";
     const mode: Mode = provider === "PAYSTACK" ? await currentPaystackMode() : (process.env.AGENTAOS_MODE?.toUpperCase() === "TEST" ? "TEST" : "LIVE");
-    const currency = provider === "PAYSTACK" ? "NGN" : "USD";
+    const currency = provider === "PAYSTACK" ? "NGN" : "USDC";
     const amountMinor = provider === "PAYSTACK" ? (product === "STANDALONE" ? 500000 : 55000) : (product === "STANDALONE" ? 599 : 100);
     const pending = await prisma.maxCodeSubscription.findFirst({
       where: { userId, environment: mode, status: "PENDING", createdAt: { gte: new Date(Date.now() - 30 * 60 * 1000) } },
@@ -115,14 +117,15 @@ export const maxCodeBillingService = {
         return { authorizationUrl: checkout!.authorization_url, provider, currency, amountMinor, reference };
       }
 
-      const linkId = agentOsLink(product);
+      const linkId = agentOsLink(product, mode);
       if (!linkId) fail("The AgentaOS monthly subscription link for this Max Code product is not configured.", "MAX_CODE_PROVIDER_PLAN_NOT_CONFIGURED");
       const key = mode === "TEST" ? process.env.AGENTAOS_TEST_API_KEY : process.env.AGENTAOS_API_KEY;
       if (!key) throw AppError.conflict("AgentaOS credentials are not configured.", "AGENTAOS_NOT_CONFIGURED");
       const response = await fetch("https://api.agentaos.ai/api/v1/gateway/sessions", {
         method: "POST", headers: { "x-api-key": key, "Content-Type": "application/json" },
         body: JSON.stringify({
-          linkId, currency: "USD", buyerEmail: user.email, buyerName: user.fullName || user.username,
+          // The configured AgentaOS product owns the settlement currency (USDC).
+          linkId, buyerEmail: user.email, buyerName: user.fullName || user.username,
           description: product === "STANDALONE" ? "Max Code monthly subscription" : "Max Code monthly add-on",
           successUrl: "https://myaccount.max-ai.name.ng/subscription?maxCode=processing",
           cancelUrl: "https://myaccount.max-ai.name.ng/subscription?maxCode=cancelled",
@@ -134,7 +137,7 @@ export const maxCodeBillingService = {
       const payload = await response.json().catch(() => ({})) as { session_id?: string; checkout_url?: string; message?: string };
       if (!response.ok || !payload.session_id || !payload.checkout_url) fail(payload.message || "AgentaOS returned an incomplete checkout response.", "AGENTAOS_INVALID_RESPONSE");
       await prisma.maxCodeSubscription.update({ where: { id: record.id }, data: { providerReference: payload.session_id, checkoutUrl: payload.checkout_url } });
-      return { authorizationUrl: payload.checkout_url, provider, currency: "USD", amountMinor, sessionId: payload.session_id };
+      return { authorizationUrl: payload.checkout_url, provider, currency: "USDC", amountMinor, sessionId: payload.session_id };
     } catch (error) {
       await prisma.maxCodeSubscription.update({ where: { id: record.id }, data: { status: "FAILED" } }).catch(() => undefined);
       throw error;
@@ -370,7 +373,7 @@ export const maxCodeBillingService = {
     if (event.type === "checkout.session.completed") {
       const sessionId = data.session_id;
       const subId = metadata.maxCodeSubscriptionId;
-      if (typeof sessionId !== "string" || typeof subId !== "string" || data.currency !== "USD") return;
+      if (typeof sessionId !== "string" || typeof subId !== "string" || !["USD", "USDC"].includes(String(data.currency).toUpperCase())) return;
       const sub = await prisma.maxCodeSubscription.findFirst({ where: { id: subId, provider: "AGENTAOS", providerReference: sessionId, status: "PENDING" } });
       if (!sub || metadata.customerId !== sub.userId) return;
       const amountMinor = Math.round(Number(data.amount || 0) * 100);
@@ -385,19 +388,40 @@ export const maxCodeBillingService = {
     let sub = await prisma.maxCodeSubscription.findFirst({ where: { provider: "AGENTAOS", environment: mode, providerSubscriptionCode: subscriptionId } });
     if (!sub && event.type === "subscription.created" && typeof data.customer_email === "string") {
       const user = await prisma.user.findUnique({ where: { email: data.customer_email }, select: { id: true } });
-      const source: Product | null = data.link_id === env.AGENTAOS_MAX_CODE_STANDALONE_LINK ? "STANDALONE"
-        : data.link_id === env.AGENTAOS_MAX_CODE_ADDON_LINK ? "ADDON" : null;
+      const source: Product | null = data.link_id === (mode === "TEST" ? env.AGENTAOS_TEST_MAX_CODE_STANDALONE_LINK : env.AGENTAOS_MAX_CODE_STANDALONE_LINK) ? "STANDALONE"
+        : data.link_id === (mode === "TEST" ? env.AGENTAOS_TEST_MAX_CODE_ADDON_LINK : env.AGENTAOS_MAX_CODE_ADDON_LINK) ? "ADDON" : null;
       if (user && source) {
         sub = await prisma.maxCodeSubscription.findFirst({ where: { userId: user.id, provider: "AGENTAOS", environment: mode, purchaseSource: source, status: { in: ["PENDING", "ACTIVE"] } }, orderBy: { createdAt: "desc" } });
         if (sub) sub = await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { providerSubscriptionCode: subscriptionId, ...(typeof data.current_period_end === "string" ? { currentPeriodEnd: new Date(data.current_period_end) } : {}) } });
       }
     }
     if (!sub) return;
+    if (event.type === "subscription.created") {
+      const providerStatus = String(data.status || "active").toLowerCase();
+      const end = typeof data.current_period_end === "string" ? new Date(data.current_period_end) : null;
+      if (providerStatus === "active" || providerStatus === "trialing") {
+        await activate(sub.id, subscriptionId, typeof data.customer_id === "string" ? data.customer_id : null, null, end);
+      } else {
+        await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: {
+          providerSubscriptionCode: subscriptionId,
+          ...(end ? { currentPeriodEnd: end } : {})
+        } });
+      }
+      return;
+    }
     if (event.type === "subscription.payment_failed") await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { status: "PAST_DUE" } });
     if (event.type === "subscription.canceled") await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { status: "CANCELLED", cancelAtPeriodEnd: false } });
     if (event.type === "subscription.renewed" || event.type === "subscription.updated") {
+      const providerStatus = String(data.status || "").toLowerCase();
+      const status = providerStatus === "past_due" || providerStatus === "unpaid" ? "PAST_DUE"
+        : providerStatus === "canceled" || providerStatus === "cancelled" ? "CANCELLED"
+        : providerStatus === "active" || providerStatus === "trialing" ? "ACTIVE" : sub.status;
       const end = typeof data.current_period_end === "string" ? new Date(data.current_period_end) : null;
-      await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: { status: "ACTIVE", currentPeriodStart: new Date(), ...(end ? { currentPeriodEnd: end } : {}), cancelAtPeriodEnd: data.cancel_at_period_end === true } });
+      await prisma.maxCodeSubscription.update({ where: { id: sub.id }, data: {
+        status, currentPeriodStart: event.type === "subscription.renewed" ? new Date() : sub.currentPeriodStart,
+        ...(end ? { currentPeriodEnd: end } : {}),
+        cancelAtPeriodEnd: data.cancel_at_period_end === true || status === "CANCELLED"
+      } });
     }
   }
 };

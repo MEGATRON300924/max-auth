@@ -16,18 +16,19 @@ function apiKey(environment: AgentOsMode) {
   if (!key) throw AppError.conflict(`AgentaOS ${environment.toLowerCase()} API key is not configured.`, "AGENTAOS_NOT_CONFIGURED");
   return key;
 }
-function planLinks(): Record<MaxPaidPlanCode, string> {
+function planLinks(environment: AgentOsMode = mode()): Record<MaxPaidPlanCode, string> {
+  const prefix = environment === "TEST" ? "AGENTAOS_TEST_PLAN_" : "AGENTAOS_PLAN_";
   return {
-    STUDENT: process.env.AGENTAOS_PLAN_STUDENT || "",
-    PLUS: process.env.AGENTAOS_PLAN_PLUS || "",
-    PRO: process.env.AGENTAOS_PLAN_PRO || "",
-    ULTRA: process.env.AGENTAOS_PLAN_ULTRA || "",
-    ONE: process.env.AGENTAOS_PLAN_ONE || "",
+    STUDENT: process.env[prefix + "STUDENT"] || "",
+    PLUS: process.env[prefix + "PLUS"] || "",
+    PRO: process.env[ prefix + "PRO"] || "",
+    ULTRA: process.env[prefix + "ULTRA"] || "",
+    ONE: process.env[prefix + "ONE"] || "",
   };
 }
-function tierForLink(linkId: unknown): MaxPaidPlanCode | null {
+function tierForLink(linkId: unknown, environment: AgentOsMode): MaxPaidPlanCode | null {
   if (typeof linkId !== "string") return null;
-  return (Object.entries(planLinks()).find(([, value]) => value && value === linkId)?.[0] as MaxPaidPlanCode | undefined) ?? null;
+  return (Object.entries(planLinks(environment)).find(([, value]) => value && value === linkId)?.[0] as MaxPaidPlanCode | undefined) ?? null;
 }
 function safeSignatureEqual(expected: Buffer, suppliedHex: string) {
   if (!/^[a-f0-9]{64}$/i.test(suppliedHex)) return false;
@@ -72,10 +73,12 @@ async function agentOsRequest<T>(path: string, body?: Record<string, unknown>, e
 
 export const agentOsService = {
   async initializeCheckout(userId: string, planCode: string) {
-    if (!Object.prototype.hasOwnProperty.call(planLinks(), planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
+    const environment = mode();
+    const links = planLinks(environment);
+    if (!Object.prototype.hasOwnProperty.call(links, planCode)) throw AppError.badRequest("Choose a valid MAX paid plan.", "INVALID_PLAN");
     const tier = planCode as MaxPaidPlanCode;
-    const linkId = planLinks()[tier];
-    if (!linkId) throw AppError.conflict(`The AgentaOS USD subscription link for MAX ${tier} is not configured.`, "AGENTAOS_PLAN_NOT_CONFIGURED");
+    const linkId = links[tier];
+    if (!linkId) throw AppError.conflict(`The AgentaOS ${environment.toLowerCase()} subscription product for MAX ${tier} is not configured.`, "AGENTAOS_PLAN_NOT_CONFIGURED");
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -83,14 +86,13 @@ export const agentOsService = {
     });
     if (!user || user.status !== "ACTIVE") throw AppError.unauthorized("An active MAX Auth account is required.");
 
-    const environment = mode();
     const session = await agentOsRequest<{
       session_id?: string;
       checkout_url?: string;
       status?: string;
     }>("/gateway/sessions", {
+      // The AgentaOS product controls its settlement currency (the MAX products are USDC).
       linkId,
-      currency: "USD",
       buyerEmail: user.email,
       buyerName: user.fullName || user.username,
       description: `MAX ${MAX_PLAN_CATALOG[tier].name} monthly subscription`,
@@ -120,7 +122,7 @@ export const agentOsService = {
         environment,
         providerReference: session.session_id,
         amountMinor,
-        currency: "USD",
+        currency: "USDC",
         tier,
         billingInterval: "monthly",
         status: "PENDING",
@@ -128,7 +130,7 @@ export const agentOsService = {
       },
     });
 
-    return { authorizationUrl: session.checkout_url, checkoutUrl: session.checkout_url, sessionId: session.session_id, provider: "AGENTAOS", currency: "USD" };
+    return { authorizationUrl: session.checkout_url, checkoutUrl: session.checkout_url, sessionId: session.session_id, provider: "AGENTAOS", currency: "USDC" };
   },
 
   async cancelSubscription(userId: string) {
@@ -163,7 +165,8 @@ export const agentOsService = {
         const subscriptionId = typeof metadata.subscriptionId === "string" ? metadata.subscriptionId : null;
         const customerId = typeof metadata.customerId === "string" ? metadata.customerId : null;
         const renewal = metadata.subscriptionCycle === true;
-        if (typeof sessionId !== "string" || data.currency !== "USD") return;
+        const paymentCurrency = typeof data.currency === "string" ? data.currency.toUpperCase() : "";
+        if (typeof sessionId !== "string" || !["USD", "USDC"].includes(paymentCurrency)) return;
         const existingPayment = await prisma.billingPayment.findUnique({ where: { providerReference: sessionId } });
         const existingSubscription = subscriptionId
           ? await prisma.subscription.findFirst({ where: { providerSubscriptionCode: subscriptionId, provider: "AGENTAOS" } })
@@ -196,7 +199,7 @@ export const agentOsService = {
                 environment,
                 providerReference: sessionId,
                 amountMinor,
-                currency: "USD",
+                currency: paymentCurrency,
                 tier,
                 billingInterval: "monthly",
                 status: "SUCCESS",
@@ -243,7 +246,7 @@ export const agentOsService = {
         });
         if (!subscription && typeof data.customer_email === "string") {
           const user = await prisma.user.findUnique({ where: { email: data.customer_email }, select: { id: true } });
-          const tier = tierForLink(data.link_id);
+          const tier = tierForLink(data.link_id, environment);
           if (user && tier && event.type === "subscription.created") {
             subscription = await prisma.subscription.create({
               data: {
@@ -254,8 +257,10 @@ export const agentOsService = {
           }
         }
         if (!subscription) return;
-        const tier = tierForLink(data.link_id) || subscription.tier as MaxPaidPlanCode;
-        const status = event.type === "subscription.created" ? (subscription.status === "ACTIVE" ? "ACTIVE" : "PENDING")
+        const tier = tierForLink(data.link_id, environment) || subscription.tier as MaxPaidPlanCode;
+        // AgentaOS emits subscription.created once a subscription is active or trialing.
+        const status = event.type === "subscription.created"
+          ? (data.status === "active" || data.status === "trialing" || !data.status ? "ACTIVE" : "PENDING")
           : event.type === "subscription.payment_failed" ? "PAST_DUE"
           : event.type === "subscription.canceled" ? "CANCELLED"
           : data.status === "trialing" || data.status === "active" ? "ACTIVE"
