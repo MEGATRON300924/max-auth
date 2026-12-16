@@ -1,0 +1,64 @@
+import { NextFunction, Request, Response } from "express";
+import { authenticate } from "./authenticate";
+import { oauthService } from "../services/oauth.service";
+import { AppError } from "../utils/AppError";
+
+// MAX Chat signs in with OAuth, so its access tokens are opaque and cannot be
+// verified as first-party session JWTs. Read-only subscription endpoints accept
+// either: native JWTs keep their existing session checks, and OAuth tokens are
+// introspected and limited to the official MAX Chat client with account:read.
+// Checkout and cancellation deliberately stay on first-party authentication.
+const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
+const READ_SCOPE = "account:read";
+
+function bearer(req: Request): string {
+  const header = req.header("authorization");
+  return header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+}
+
+async function attachOAuthUser(req: Request, token: string): Promise<AppError | null> {
+  const oauth = await oauthService.introspect(token);
+  if (!oauth.active || !oauth.user || !oauth.client_id || !oauth.scopes) {
+    return AppError.unauthorized("Invalid or expired access token", "INVALID_TOKEN");
+  }
+  if (oauth.client_id !== MAX_CHAT_CLIENT_ID) {
+    return AppError.forbidden("Subscription details are only available to the authenticated MAX Chat application.", "SUBSCRIPTION_CLIENT_FORBIDDEN");
+  }
+  if (!oauth.scopes.includes(READ_SCOPE)) {
+    return AppError.forbidden("This application has not been granted permission to read your plan. Reconnect MAX Chat and approve account access.", "INSUFFICIENT_SCOPE");
+  }
+  req.user = {
+    sub: oauth.user.id,
+    username: oauth.user.username,
+    tier: "FREE",
+    displayName: oauth.user.displayName,
+    sessionId: "oauth:" + oauth.client_id,
+    type: "access"
+  };
+  return null;
+}
+
+export async function authenticateSubscription(req: Request, res: Response, next: NextFunction) {
+  const token = bearer(req);
+  if (!token) return next(AppError.unauthorized("Missing or malformed access token"));
+  if (token.split(".").length === 3) return authenticate(req, res, next);
+  try {
+    const failure = await attachOAuthUser(req, token);
+    return failure ? next(failure) : next();
+  } catch (error) {
+    // Preserve infrastructure errors instead of reporting them as bad tokens.
+    return next(error);
+  }
+}
+
+/** Like authenticateSubscription, but anonymous or unusable tokens just continue without a user. */
+export async function optionalAuthenticateSubscription(req: Request, res: Response, next: NextFunction) {
+  const token = bearer(req);
+  if (!token) return next();
+  if (token.split(".").length === 3) {
+    try { req.user = (await import("../security/jwt")).verifyAccessToken(token); } catch { /* ignore invalid token in optional mode */ }
+    return next();
+  }
+  try { await attachOAuthUser(req, token); } catch { /* optional */ }
+  return next();
+}
