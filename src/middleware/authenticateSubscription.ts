@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { authenticate } from "./authenticate";
+import { verifyAccessToken } from "../security/jwt";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 
@@ -56,7 +57,7 @@ export async function optionalAuthenticateSubscription(req: Request, res: Respon
   const token = bearer(req);
   if (!token) return next();
   if (token.split(".").length === 3) {
-    try { req.user = (await import("../security/jwt")).verifyAccessToken(token); } catch { /* ignore invalid token in optional mode */ }
+    try { req.user = verifyAccessToken(token); } catch { /* ignore invalid token in optional mode */ }
     return next();
   }
   try { await attachOAuthUser(req, token); } catch { /* optional */ }
