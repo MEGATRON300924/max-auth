@@ -143,6 +143,14 @@ function bearer(req: Request) {
   return typeof cookieToken === "string" && cookieToken ? cookieToken : undefined;
 }
 function isBrowserOAuthClient(clientId: string) { return BROWSER_OAUTH_CLIENTS.has(clientId); }
+function isTrustedBrowserOAuthOrigin(req: Request, clientId: string) {
+  const origin = req.header("origin") || "";
+  if (clientId === CHAT_OAUTH_CLIENT_ID) return origin === "https://chat.max-ai.name.ng";
+  if (clientId === SCHOOLS_OAUTH_CLIENT_ID) {
+    return origin === "https://schools.max-ai.name.ng" || origin === "https://teachers.max-ai.name.ng";
+  }
+  return false;
+}
 function isProductionBrowserRequest(req: Request) {
   const hostname = (req.header("host") || "").split(":")[0].toLowerCase();
   return env.isProduction || hostname.endsWith(".max-ai.name.ng");
@@ -185,6 +193,9 @@ export const oauthController = {
       const body = req.body || {};
       const credentials = clientCredentials(req);
       const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId) && body.use_cookie_session === true;
+      if (browserClient && !isTrustedBrowserOAuthOrigin(req, credentials.clientId)) {
+        throw AppError.forbidden("This browser session request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED");
+      }
       if (body.grant_type === "authorization_code") {
         const tokens = await oauthService.exchangeCode({
           code: body.code,
@@ -219,6 +230,9 @@ export const oauthController = {
       noStore(res);
       const credentials = clientCredentials(req);
       const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId);
+      if (browserClient && !isTrustedBrowserOAuthOrigin(req, credentials.clientId)) {
+        throw AppError.forbidden("This browser session request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED");
+      }
       const supplied = typeof req.body?.token === "string" ? req.body.token : "";
       const cookieNames = browserClient ? browserCookieNames(credentials.clientId) : null;
       const accessToken = supplied || (cookieNames ? req.cookies?.[cookieNames.access] : "");
