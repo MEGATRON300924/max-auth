@@ -131,13 +131,17 @@ function bearer(req: Request) {
   return typeof cookieToken === "string" && cookieToken ? cookieToken : undefined;
 }
 function isBrowserOAuthClient(clientId: string) { return BROWSER_OAUTH_CLIENTS.has(clientId); }
-function setBrowserSessionCookies(res: Response, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
-  if (!env.isProduction) return;
+function isProductionBrowserRequest(req: Request) {
+  const hostname = (req.header("host") || "").split(":")[0].toLowerCase();
+  return env.isProduction || hostname.endsWith(".max-ai.name.ng");
+}
+function setBrowserSessionCookies(req: Request, res: Response, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
+  if (!isProductionBrowserRequest(req)) return;
   const options = { domain: ".max-ai.name.ng", path: "/api", httpOnly: true, secure: true, sameSite: "lax" as const };
   res.cookie(ACCESS_COOKIE, tokens.access_token, { ...options, maxAge: Math.max(60, tokens.expires_in) * 1000 });
-  if (tokens.refresh_token) res.cookie(REFRESH_COOKIE, tokens.refresh_token, { ...options, maxAge: 30 * 24 * 60 * 60 * 1000 });
+  if (tokens.refresh_token) res.cookie(REFRESH_COOKIE, tokens.refresh_token, { ...options, maxAge: env.SESSION_ABSOLUTE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000 });
 }
-function clearBrowserSessionCookies(res: Response) {
+function clearBrowserSessionCookies(req: Request, res: Response) {
   if (!env.isProduction) return;
   const options = { domain: ".max-ai.name.ng", path: "/api", httpOnly: true, secure: true, sameSite: "lax" as const };
   res.clearCookie(ACCESS_COOKIE, options);
@@ -164,7 +168,7 @@ export const oauthController = {
       noStore(res);
       const body = req.body || {};
       const credentials = clientCredentials(req);
-      const browserClient = env.isProduction && isBrowserOAuthClient(credentials.clientId) && body.use_cookie_session === true;
+      const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId) && body.use_cookie_session === true;
       if (body.grant_type === "authorization_code") {
         const tokens = await oauthService.exchangeCode({
           code: body.code,
@@ -174,7 +178,7 @@ export const oauthController = {
           clientSecret: credentials.clientSecret
         });
         if (browserClient) {
-          setBrowserSessionCookies(res, tokens);
+          setBrowserSessionCookies(req, res, tokens);
           return res.json({ authenticated: true, expires_in: tokens.expires_in, scope: tokens.scope, id_token: tokens.id_token });
         }
         return res.json(tokens);
@@ -186,7 +190,7 @@ export const oauthController = {
         if (!refreshToken) throw AppError.unauthorized("No active browser session", "INVALID_GRANT");
         const tokens = await oauthService.refreshAccessToken(refreshToken, credentials.clientId, credentials.clientSecret);
         if (browserClient) {
-          setBrowserSessionCookies(res, tokens);
+          setBrowserSessionCookies(req, res, tokens);
           return res.json({ authenticated: true, expires_in: tokens.expires_in, scope: tokens.scope });
         }
         return res.json(tokens);
@@ -198,13 +202,13 @@ export const oauthController = {
     try {
       noStore(res);
       const credentials = clientCredentials(req);
-      const browserClient = isBrowserOAuthClient(credentials.clientId);
+      const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId);
       const supplied = typeof req.body?.token === "string" ? req.body.token : "";
       const accessToken = supplied || (browserClient ? req.cookies?.[ACCESS_COOKIE] : "");
       const refreshToken = browserClient ? req.cookies?.[REFRESH_COOKIE] : "";
       if (accessToken) await oauthService.revokeToken(accessToken, credentials.clientId, credentials.clientSecret);
       if (refreshToken) await oauthService.revokeToken(refreshToken, credentials.clientId, credentials.clientSecret);
-      if (browserClient) clearBrowserSessionCookies(res);
+      if (browserClient) clearBrowserSessionCookies(req, res);
       return res.status(200).json({});
     } catch (err) { next(err); }
   },
