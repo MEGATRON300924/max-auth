@@ -4,15 +4,17 @@ import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 
 function browserOAuthCookie(req: Request): string {
-  const header = req.headers.cookie || "";
-  const item = header.split(";").map((part) => part.trim()).find((part) => part.startsWith("__Secure-max_oauth_access="));
-  if (!item) return "";
-  try { return decodeURIComponent(item.slice("__Secure-max_oauth_access=".length)); } catch { return ""; }
-}
-function assertBrowserOrigin(req: Request): AppError | null {
   const origin = req.header("origin") || "";
-  const allowed = ["https://chat.max-ai.name.ng", "https://schools.max-ai.name.ng", "https://teachers.max-ai.name.ng"];
-  return allowed.includes(origin) ? null : AppError.forbidden("This browser request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED");
+  const cookieName = origin === "https://chat.max-ai.name.ng"
+    ? "__Secure-max_chat_access"
+    : origin === "https://schools.max-ai.name.ng" || origin === "https://teachers.max-ai.name.ng"
+      ? "__Secure-max_schools_access"
+      : "";
+  if (!cookieName) return "";
+  const header = req.headers.cookie || "";
+  const item = header.split(";").map((part) => part.trim()).find((part) => part.startsWith(cookieName + "="));
+  if (!item) return "";
+  try { return decodeURIComponent(item.slice(cookieName.length + 1)); } catch { return ""; }
 }
 
 /**
