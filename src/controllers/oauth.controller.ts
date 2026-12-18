@@ -121,13 +121,25 @@ function renderOAuthRequestError(req: Request, res: Response, err: AppError) {
 </body>
 </html>`);
 }
-const BROWSER_OAUTH_CLIENTS = new Set(["max_client_OHnbfpb_bEfwe1z9", "max_client_vA5p1zFbyNHuilFx"]);
-const ACCESS_COOKIE = "__Secure-max_oauth_access";
-const REFRESH_COOKIE = "__Secure-max_oauth_refresh";
+const CHAT_OAUTH_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
+const SCHOOLS_OAUTH_CLIENT_ID = "max_client_vA5p1zFbyNHuilFx";
+const BROWSER_OAUTH_CLIENTS = new Set([CHAT_OAUTH_CLIENT_ID, SCHOOLS_OAUTH_CLIENT_ID]);
+function browserCookieNames(clientId: string) {
+  if (clientId === CHAT_OAUTH_CLIENT_ID) return { access: "__Secure-max_chat_access", refresh: "__Secure-max_chat_refresh" };
+  if (clientId === SCHOOLS_OAUTH_CLIENT_ID) return { access: "__Secure-max_schools_access", refresh: "__Secure-max_schools_refresh" };
+  return null;
+}
+function browserCookieNamesForOrigin(req: Request) {
+  const origin = req.header("origin") || "";
+  if (origin === "https://chat.max-ai.name.ng") return browserCookieNames(CHAT_OAUTH_CLIENT_ID);
+  if (origin === "https://schools.max-ai.name.ng" || origin === "https://teachers.max-ai.name.ng") return browserCookieNames(SCHOOLS_OAUTH_CLIENT_ID);
+  return null;
+}
 function bearer(req: Request) {
   const header = req.header("authorization");
   if (header?.startsWith("Bearer ")) return header.slice(7);
-  const cookieToken = req.cookies?.[ACCESS_COOKIE];
+  const names = browserCookieNamesForOrigin(req);
+  const cookieToken = names ? req.cookies?.[names.access] : undefined;
   return typeof cookieToken === "string" && cookieToken ? cookieToken : undefined;
 }
 function isBrowserOAuthClient(clientId: string) { return BROWSER_OAUTH_CLIENTS.has(clientId); }
@@ -135,17 +147,21 @@ function isProductionBrowserRequest(req: Request) {
   const hostname = (req.header("host") || "").split(":")[0].toLowerCase();
   return env.isProduction || hostname.endsWith(".max-ai.name.ng");
 }
-function setBrowserSessionCookies(req: Request, res: Response, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
+function setBrowserSessionCookies(req: Request, res: Response, clientId: string, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
   if (!isProductionBrowserRequest(req)) return;
+  const names = browserCookieNames(clientId);
+  if (!names) return;
   const options = { domain: env.COOKIE_DOMAIN, path: "/api", httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAME_SITE as "strict" | "lax" | "none" };
-  res.cookie(ACCESS_COOKIE, tokens.access_token, { ...options, maxAge: Math.max(60, tokens.expires_in) * 1000 });
-  if (tokens.refresh_token) res.cookie(REFRESH_COOKIE, tokens.refresh_token, { ...options, maxAge: env.SESSION_ABSOLUTE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000 });
+  res.cookie(names.access, tokens.access_token, { ...options, maxAge: Math.max(60, tokens.expires_in) * 1000 });
+  if (tokens.refresh_token) res.cookie(names.refresh, tokens.refresh_token, { ...options, maxAge: env.SESSION_ABSOLUTE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000 });
 }
-function clearBrowserSessionCookies(req: Request, res: Response) {
-  if (!env.isProduction) return;
+function clearBrowserSessionCookies(req: Request, res: Response, clientId: string) {
+  if (!isProductionBrowserRequest(req)) return;
+  const names = browserCookieNames(clientId);
+  if (!names) return;
   const options = { domain: env.COOKIE_DOMAIN, path: "/api", httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAME_SITE as "strict" | "lax" | "none" };
-  res.clearCookie(ACCESS_COOKIE, options);
-  res.clearCookie(REFRESH_COOKIE, options);
+  res.clearCookie(names.access, options);
+  res.clearCookie(names.refresh, options);
 }
 function clientCredentials(req: Request) { const authorization = req.header("authorization"); if (authorization?.startsWith("Basic ")) { try { const decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8"); const separator = decoded.indexOf(":"); if (separator > 0) return { clientId: decoded.slice(0, separator), clientSecret: decoded.slice(separator + 1) }; } catch { /* Ignore malformed Basic credentials and use request-body credentials instead. */ } } return { clientId: typeof req.body?.client_id === "string" ? req.body.client_id : "", clientSecret: typeof req.body?.client_secret === "string" ? req.body.client_secret : undefined }; }
 function requireInternalService(req: Request) { if (!env.MAX_AUTH_SERVICE_TOKEN) throw new AppError("OAuth introspection service authentication is not configured", 503, "SERVICE_AUTH_NOT_CONFIGURED"); const provided = req.header("x-max-service-token") || ""; const expected = Buffer.from(env.MAX_AUTH_SERVICE_TOKEN); const actual = Buffer.from(provided); if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw AppError.unauthorized("Invalid service credentials", "INVALID_SERVICE_CREDENTIALS"); }
@@ -178,7 +194,7 @@ export const oauthController = {
           clientSecret: credentials.clientSecret
         });
         if (browserClient) {
-          setBrowserSessionCookies(req, res, tokens);
+          setBrowserSessionCookies(req, res, credentials.clientId, tokens);
           return res.json({ authenticated: true, expires_in: tokens.expires_in, scope: tokens.scope, id_token: tokens.id_token });
         }
         return res.json(tokens);
@@ -186,7 +202,7 @@ export const oauthController = {
       if (body.grant_type === "refresh_token") {
         const refreshToken = typeof body.refresh_token === "string" && body.refresh_token
           ? body.refresh_token
-          : (browserClient ? req.cookies?.[REFRESH_COOKIE] : "");
+          : (browserClient ? req.cookies?.[browserCookieNames(credentials.clientId)?.refresh || ""] : "");
         if (!refreshToken) throw AppError.unauthorized("No active browser session", "INVALID_GRANT");
         const tokens = await oauthService.refreshAccessToken(refreshToken, credentials.clientId, credentials.clientSecret);
         if (browserClient) {
@@ -204,11 +220,12 @@ export const oauthController = {
       const credentials = clientCredentials(req);
       const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId);
       const supplied = typeof req.body?.token === "string" ? req.body.token : "";
-      const accessToken = supplied || (browserClient ? req.cookies?.[ACCESS_COOKIE] : "");
-      const refreshToken = browserClient ? req.cookies?.[REFRESH_COOKIE] : "";
+      const cookieNames = browserClient ? browserCookieNames(credentials.clientId) : null;
+      const accessToken = supplied || (cookieNames ? req.cookies?.[cookieNames.access] : "");
+      const refreshToken = cookieNames ? req.cookies?.[cookieNames.refresh] : "";
       if (accessToken) await oauthService.revokeToken(accessToken, credentials.clientId, credentials.clientSecret);
       if (refreshToken) await oauthService.revokeToken(refreshToken, credentials.clientId, credentials.clientSecret);
-      if (browserClient) clearBrowserSessionCookies(req, res);
+      if (browserClient) clearBrowserSessionCookies(req, res, credentials.clientId);
       return res.status(200).json({});
     } catch (err) { next(err); }
   },
