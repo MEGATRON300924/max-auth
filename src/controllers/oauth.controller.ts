@@ -143,7 +143,7 @@ function setBrowserSessionCookies(req: Request, res: Response, tokens: { access_
 }
 function clearBrowserSessionCookies(req: Request, res: Response) {
   if (!env.isProduction) return;
-  const options = { domain: ".max-ai.name.ng", path: "/api", httpOnly: true, secure: true, sameSite: "lax" as const };
+  const options = { domain: env.COOKIE_DOMAIN, path: "/api", httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAME_SITE as "strict" | "lax" | "none" };
   res.clearCookie(ACCESS_COOKIE, options);
   res.clearCookie(REFRESH_COOKIE, options);
 }
