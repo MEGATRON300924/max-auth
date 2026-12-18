@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { BusinessMemberRole } from "@prisma/client";
 import { businessController } from "../controllers/business.controller";
-import { authenticate } from "../middleware/authenticate";
+import { authenticateBrowserOAuth } from "../middleware/authenticate";
 import { validate } from "../middleware/validate";
 import { sensitiveActionRateLimiter } from "../middleware/rateLimiter";
 
@@ -45,7 +45,7 @@ router.get("/:businessId/logo", businessController.publicLogo);
 // Email verification is token-based and can be completed before signing in.
 router.post("/:businessId/verify-email", sensitiveActionRateLimiter, validate(verifySchema), businessController.verifyEmail);
 
-router.use(authenticate);
+router.use(authenticateBrowserOAuth);
 router.get("/", businessController.list);
 router.get("/context", businessController.context);
 router.post("/", sensitiveActionRateLimiter, validate(createSchema), businessController.create);

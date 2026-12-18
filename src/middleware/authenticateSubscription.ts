@@ -4,17 +4,27 @@ import { verifyAccessToken } from "../security/jwt";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 
-// MAX Chat signs in with OAuth, so its access tokens are opaque and cannot be
-// verified as first-party session JWTs. Read-only subscription endpoints accept
-// either: native JWTs keep their existing session checks, and OAuth tokens are
-// introspected and limited to the official MAX Chat client with account:read.
-// Checkout and cancellation deliberately stay on first-party authentication.
 const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
 const READ_SCOPE = "account:read";
 
+function browserOAuthCookie(req: Request): string {
+  const origin = req.header("origin") || "";
+  const cookieName = origin === "https://chat.max-ai.name.ng"
+    ? "__Secure-max_chat_access"
+    : origin === "https://schools.max-ai.name.ng" || origin === "https://teachers.max-ai.name.ng"
+      ? "__Secure-max_schools_access"
+      : "";
+  if (!cookieName) return "";
+  const header = req.headers.cookie || "";
+  const item = header.split(";").map((part) => part.trim()).find((part) => part.startsWith(cookieName + "="));
+  if (!item) return "";
+  try { return decodeURIComponent(item.slice(cookieName.length + 1)); } catch { return ""; }
+}
+
 function bearer(req: Request): string {
   const header = req.header("authorization");
-  return header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const bearerToken = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  return bearerToken || browserOAuthCookie(req);
 }
 
 async function attachOAuthUser(req: Request, token: string): Promise<AppError | null> {
@@ -42,7 +52,7 @@ async function attachOAuthUser(req: Request, token: string): Promise<AppError | 
 export async function authenticateSubscription(req: Request, res: Response, next: NextFunction) {
   const token = bearer(req);
   if (!token) return next(AppError.unauthorized("Missing or malformed access token"));
-  if (token.split(".").length === 3) return authenticate(req, res, next);
+  if (req.header("authorization") && token.split(".").length === 3) return authenticate(req, res, next);
   try {
     const failure = await attachOAuthUser(req, token);
     return failure ? next(failure) : next();

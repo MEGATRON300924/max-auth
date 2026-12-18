@@ -121,7 +121,48 @@ function renderOAuthRequestError(req: Request, res: Response, err: AppError) {
 </body>
 </html>`);
 }
-function bearer(req: Request) { const header = req.header("authorization"); return header?.startsWith("Bearer ") ? header.slice(7) : undefined; }
+const CHAT_OAUTH_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
+const SCHOOLS_OAUTH_CLIENT_ID = "max_client_vA5p1zFbyNHuilFx";
+const BROWSER_OAUTH_CLIENTS = new Set([CHAT_OAUTH_CLIENT_ID, SCHOOLS_OAUTH_CLIENT_ID]);
+function browserCookieNames(clientId: string) {
+  if (clientId === CHAT_OAUTH_CLIENT_ID) return { access: "__Secure-max_chat_access", refresh: "__Secure-max_chat_refresh" };
+  if (clientId === SCHOOLS_OAUTH_CLIENT_ID) return { access: "__Secure-max_schools_access", refresh: "__Secure-max_schools_refresh" };
+  return null;
+}
+function browserCookieNamesForOrigin(req: Request) {
+  const origin = req.header("origin") || "";
+  if (origin === "https://chat.max-ai.name.ng") return browserCookieNames(CHAT_OAUTH_CLIENT_ID);
+  if (origin === "https://schools.max-ai.name.ng" || origin === "https://teachers.max-ai.name.ng") return browserCookieNames(SCHOOLS_OAUTH_CLIENT_ID);
+  return null;
+}
+function bearer(req: Request) {
+  const header = req.header("authorization");
+  if (header?.startsWith("Bearer ")) return header.slice(7);
+  const names = browserCookieNamesForOrigin(req);
+  const cookieToken = names ? req.cookies?.[names.access] : undefined;
+  return typeof cookieToken === "string" && cookieToken ? cookieToken : undefined;
+}
+function isBrowserOAuthClient(clientId: string) { return BROWSER_OAUTH_CLIENTS.has(clientId); }
+function isProductionBrowserRequest(req: Request) {
+  const hostname = (req.header("host") || "").split(":")[0].toLowerCase();
+  return env.isProduction || hostname.endsWith(".max-ai.name.ng");
+}
+function setBrowserSessionCookies(req: Request, res: Response, clientId: string, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
+  if (!isProductionBrowserRequest(req)) return;
+  const names = browserCookieNames(clientId);
+  if (!names) return;
+  const options = { domain: env.COOKIE_DOMAIN, path: "/api", httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAME_SITE as "strict" | "lax" | "none" };
+  res.cookie(names.access, tokens.access_token, { ...options, maxAge: Math.max(60, tokens.expires_in) * 1000 });
+  if (tokens.refresh_token) res.cookie(names.refresh, tokens.refresh_token, { ...options, maxAge: env.SESSION_ABSOLUTE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000 });
+}
+function clearBrowserSessionCookies(req: Request, res: Response, clientId: string) {
+  if (!isProductionBrowserRequest(req)) return;
+  const names = browserCookieNames(clientId);
+  if (!names) return;
+  const options = { domain: env.COOKIE_DOMAIN, path: "/api", httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAME_SITE as "strict" | "lax" | "none" };
+  res.clearCookie(names.access, options);
+  res.clearCookie(names.refresh, options);
+}
 function clientCredentials(req: Request) { const authorization = req.header("authorization"); if (authorization?.startsWith("Basic ")) { try { const decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8"); const separator = decoded.indexOf(":"); if (separator > 0) return { clientId: decoded.slice(0, separator), clientSecret: decoded.slice(separator + 1) }; } catch { /* Ignore malformed Basic credentials and use request-body credentials instead. */ } } return { clientId: typeof req.body?.client_id === "string" ? req.body.client_id : "", clientSecret: typeof req.body?.client_secret === "string" ? req.body.client_secret : undefined }; }
 function requireInternalService(req: Request) { if (!env.MAX_AUTH_SERVICE_TOKEN) throw new AppError("OAuth introspection service authentication is not configured", 503, "SERVICE_AUTH_NOT_CONFIGURED"); const provided = req.header("x-max-service-token") || ""; const expected = Buffer.from(env.MAX_AUTH_SERVICE_TOKEN); const actual = Buffer.from(provided); if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw AppError.unauthorized("Invalid service credentials", "INVALID_SERVICE_CREDENTIALS"); }
 async function authorizedOAuthContext(req: Request) { const result = await oauthService.introspect(bearer(req) || ""); if (!result.active || !result.user || !result.scopes) throw AppError.unauthorized("Invalid OAuth access token", "INVALID_TOKEN"); return result; }
@@ -138,14 +179,61 @@ export const oauthController = {
   async authorize(req: Request, res: Response, next: NextFunction) { try { const input = { clientId: String(req.query.client_id || ""), redirectUri: String(req.query.redirect_uri || ""), responseType: String(req.query.response_type || ""), scope: typeof req.query.scope === "string" ? req.query.scope : undefined, state: typeof req.query.state === "string" ? req.query.state : undefined, codeChallenge: typeof req.query.code_challenge === "string" ? req.query.code_challenge : undefined, codeChallengeMethod: typeof req.query.code_challenge_method === "string" ? req.query.code_challenge_method : undefined, nonce: typeof req.query.nonce === "string" ? req.query.nonce : undefined, businessId: typeof req.query.business_id === "string" ? req.query.business_id : undefined }; const config = await oauthClientConfigService.getPublic(input.clientId); const { client, scopes, requestToken } = await oauthService.getAuthorizationRequest({ ...input, branding: { name: config.displayName || undefined, logo: config.logoUrl || undefined, website: config.websiteUrl || undefined } }); const params = new URLSearchParams({ client_id: client.clientId, client_name: config.displayName || client.name, redirect_uri: input.redirectUri, response_type: "code", scope: scopes.join(" "), state: input.state! }); if (config.logoUrl) params.set("client_logo", config.logoUrl); if (config.websiteUrl) params.set("client_website", config.websiteUrl); if (input.codeChallenge) { params.set("code_challenge", input.codeChallenge); params.set("code_challenge_method", "S256"); } params.set("request_token", requestToken); return res.redirect(`${env.FRONTEND_URL}/authorize?${params.toString()}`); } catch (err) { if (err instanceof AppError && req.get("accept")?.toLowerCase().includes("text/html")) { return renderOAuthRequestError(req, res, err); } next(err); } },
   async authorizeDetails(req: Request, res: Response, next: NextFunction) { try { noStore(res); res.setHeader("Referrer-Policy", "no-referrer"); const requestToken = typeof req.query.request_token === "string" ? req.query.request_token : ""; if (!requestToken) throw AppError.badRequest("Authorization request token is required", "INVALID_REQUEST"); return ok(res, { request: await oauthService.inspectAuthorizationRequest(requestToken) }); } catch (err) { next(err); } },
   async approve(req: Request, res: Response, next: NextFunction) { try { const { clientId, redirectUri, scopes, codeChallenge, codeChallengeMethod, state, requestToken } = req.body; const code = await oauthService.issueAuthorizationCode({ clientId, userId: req.user!.sub, redirectUri, scopes: String(scopes || "").split(" ").filter(Boolean), codeChallenge, codeChallengeMethod, state, requestToken }); const callback = new URL(redirectUri); callback.searchParams.set("code", code); callback.searchParams.set("state", state); return ok(res, { redirectUri: callback.toString() }); } catch (err) { next(err); } },
-  async token(req: Request, res: Response, next: NextFunction) { try { noStore(res); const body = req.body || {}; const credentials = clientCredentials(req); if (body.grant_type === "authorization_code") return res.json(await oauthService.exchangeCode({ code: body.code, clientId: credentials.clientId, redirectUri: body.redirect_uri, codeVerifier: body.code_verifier, clientSecret: credentials.clientSecret })); if (body.grant_type === "refresh_token") return res.json(await oauthService.refreshAccessToken(body.refresh_token, credentials.clientId, credentials.clientSecret)); throw AppError.badRequest("Unsupported grant type", "UNSUPPORTED_GRANT_TYPE"); } catch (err) { next(err); } },
-  async revoke(req: Request, res: Response, next: NextFunction) { try { noStore(res); const credentials = clientCredentials(req); await oauthService.revokeToken(req.body?.token, credentials.clientId, credentials.clientSecret); return res.status(200).json({}); } catch (err) { next(err); } },
+  async token(req: Request, res: Response, next: NextFunction) {
+    try {
+      noStore(res);
+      const body = req.body || {};
+      const credentials = clientCredentials(req);
+      const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId) && body.use_cookie_session === true;
+      if (body.grant_type === "authorization_code") {
+        const tokens = await oauthService.exchangeCode({
+          code: body.code,
+          clientId: credentials.clientId,
+          redirectUri: body.redirect_uri,
+          codeVerifier: body.code_verifier,
+          clientSecret: credentials.clientSecret
+        });
+        if (browserClient) {
+          setBrowserSessionCookies(req, res, credentials.clientId, tokens);
+          return res.json({ authenticated: true, expires_in: tokens.expires_in, scope: tokens.scope, id_token: tokens.id_token });
+        }
+        return res.json(tokens);
+      }
+      if (body.grant_type === "refresh_token") {
+        const refreshToken = typeof body.refresh_token === "string" && body.refresh_token
+          ? body.refresh_token
+          : (browserClient ? req.cookies?.[browserCookieNames(credentials.clientId)?.refresh || ""] : "");
+        if (!refreshToken) throw AppError.unauthorized("No active browser session", "INVALID_GRANT");
+        const tokens = await oauthService.refreshAccessToken(refreshToken, credentials.clientId, credentials.clientSecret);
+        if (browserClient) {
+          setBrowserSessionCookies(req, res, credentials.clientId, tokens);
+          return res.json({ authenticated: true, expires_in: tokens.expires_in, scope: tokens.scope });
+        }
+        return res.json(tokens);
+      }
+      throw AppError.badRequest("Unsupported grant type", "UNSUPPORTED_GRANT_TYPE");
+    } catch (err) { next(err); }
+  },
+  async revoke(req: Request, res: Response, next: NextFunction) {
+    try {
+      noStore(res);
+      const credentials = clientCredentials(req);
+      const browserClient = isProductionBrowserRequest(req) && isBrowserOAuthClient(credentials.clientId);
+      const supplied = typeof req.body?.token === "string" ? req.body.token : "";
+      const cookieNames = browserClient ? browserCookieNames(credentials.clientId) : null;
+      const accessToken = supplied || (cookieNames ? req.cookies?.[cookieNames.access] : "");
+      const refreshToken = cookieNames ? req.cookies?.[cookieNames.refresh] : "";
+      if (accessToken) await oauthService.revokeToken(accessToken, credentials.clientId, credentials.clientSecret);
+      if (refreshToken) await oauthService.revokeToken(refreshToken, credentials.clientId, credentials.clientSecret);
+      if (browserClient) clearBrowserSessionCookies(req, res, credentials.clientId);
+      return res.status(200).json({});
+    } catch (err) { next(err); }
+  },
   async introspect(req: Request, res: Response, next: NextFunction) { try { noStore(res); requireInternalService(req); return res.json(await oauthService.introspect(bearer(req) || String(req.body?.token || ""))); } catch (err) { next(err); } },
   async businesses(req: Request, res: Response, next: NextFunction) {
     try {
       noStore(res);
-      const header = req.header("authorization") || "";
-      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+      const token = bearer(req) || "";
       if (!token) throw AppError.unauthorized("A MAX Account access token is required", "INVALID_TOKEN");
       const result = await oauthService.introspect(token);
       if (!result.active || !result.user) throw AppError.unauthorized("This MAX Account session is inactive", "INVALID_TOKEN"); if (!result.scopes.includes("business:read")) throw AppError.forbidden("The access token does not include business:read permission", "INSUFFICIENT_SCOPE");

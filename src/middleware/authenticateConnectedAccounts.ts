@@ -3,6 +3,26 @@ import { authenticate } from "./authenticate";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 
+function assertBrowserOrigin(req: Request): AppError | null {
+  const origin = req.header("origin") || "";
+  const allowed = ["https://chat.max-ai.name.ng"];
+  return allowed.includes(origin) ? null : AppError.forbidden("This browser request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED");
+}
+
+function browserOAuthCookie(req: Request): string {
+  const origin = req.header("origin") || "";
+  const cookieName = origin === "https://chat.max-ai.name.ng"
+    ? "__Secure-max_chat_access"
+    : origin === "https://schools.max-ai.name.ng" || origin === "https://teachers.max-ai.name.ng"
+      ? "__Secure-max_schools_access"
+      : "";
+  if (!cookieName) return "";
+  const header = req.headers.cookie || "";
+  const item = header.split(";").map((part) => part.trim()).find((part) => part.startsWith(cookieName + "="));
+  if (!item) return "";
+  try { return decodeURIComponent(item.slice(cookieName.length + 1)); } catch { return ""; }
+}
+
 // OAuth access tokens issued to MAX Chat are opaque database-backed tokens,
 // not first-party session JWTs. Keep native MAX Auth sessions on the existing
 // JWT path and introspect OAuth tokens before exposing connected-account data.
@@ -12,13 +32,20 @@ const WRITE_SCOPE = "profile:write";
 
 export async function authenticateConnectedAccounts(req: Request, res: Response, next: NextFunction) {
   const header = req.header("authorization");
-  const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const bearerToken = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const cookieToken = !bearerToken ? browserOAuthCookie(req) : "";
+  const token = bearerToken || cookieToken;
+  const isConnectionStart = req.method === "GET" && /\/connect$/.test(req.path);
+  if (cookieToken && (isConnectionStart || !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase()))) {
+    const originFailure = assertBrowserOrigin(req);
+    if (originFailure) return next(originFailure);
+  }
 
   if (!token) return next(AppError.unauthorized("Missing or malformed access token"));
 
   // First-party MAX Auth session JWTs retain their existing validation,
   // session-revocation checks, and account-status enforcement.
-  if (token.split(".").length === 3) return authenticate(req, res, next);
+  if (bearerToken && token.split(".").length === 3) return authenticate(req, res, next);
 
   try {
     const oauth = await oauthService.introspect(token);
