@@ -7,7 +7,7 @@ import { resolveSubscriptionEntitlement } from "./subscriptionEntitlement.servic
 
 type Product = "STANDALONE" | "ADDON";
 type Mode = "LIVE" | "TEST";
-const addonTiers = new Set(["STUDENT", "PLUS", "PRO", "ULTRA"]);
+const addonTiers = new Set(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]);
 const fail = (message: string, code: string): never => { throw AppError.conflict(message, code); };
 const paystackPlan = (product: Product, mode: Mode) => product === "STANDALONE"
   ? (mode === "TEST" ? env.PAYSTACK_TEST_MAX_CODE_STANDALONE_PLAN || env.PAYSTACK_MAX_CODE_STANDALONE_PLAN : env.PAYSTACK_MAX_CODE_STANDALONE_PLAN)
@@ -65,8 +65,8 @@ export const maxCodeBillingService = {
       country, currency, usage, maxOneIncluded: tier === "ONE",
       activeSubscription: active ? { purchaseSource: active.purchaseSource, status: active.status, currentPeriodEnd: active.currentPeriodEnd, cancelAtPeriodEnd: active.cancelAtPeriodEnd, checkoutUrl: active.checkoutUrl, provider: active.provider, amountMinor: active.amountMinor, currency: active.currency } : null,
       products: [
-        { code: "STANDALONE", name: "Max Code", price: currency === "NGN" ? 5000 : 5.99, currency, interval: "monthly", allowance: 500, available: tier !== "ONE" && !active },
-        { code: "ADDON", name: "Max Code add-on", price: currency === "NGN" ? 550 : 1, currency, interval: "monthly", allowance: 100, available: addonTiers.has(tier) && tier !== "ONE" && !active }
+        { code: "STANDALONE", name: "Max Code", price: currency === "NGN" ? 5000 : 5.99, currency, interval: "monthly", allowance: 500, available: !active },
+        { code: "ADDON", name: "Max Code add-on", price: currency === "NGN" ? 550 : 1, currency, interval: "monthly", allowance: 100, available: addonTiers.has(tier) && !active }
       ]
     };
   },
@@ -75,8 +75,7 @@ export const maxCodeBillingService = {
     if (product !== "STANDALONE" && product !== "ADDON") throw AppError.badRequest("Choose a valid Max Code product.", "INVALID_MAX_CODE_PRODUCT");
     const { user, country } = await getUser(userId);
     const tier = await baseTier(userId, user.username);
-    if (tier === "ONE") throw AppError.conflict("Max Code is already included with Max One.", "MAX_CODE_INCLUDED");
-    if (product === "ADDON" && !addonTiers.has(tier)) throw AppError.forbidden("The add-on requires an active Student, Plus, Pro or Ultra subscription.", "MAX_CODE_ADDON_INELIGIBLE");
+    if (product === "ADDON" && !addonTiers.has(tier)) throw AppError.forbidden("The Max Code add-on is available alongside any MAX personal plan, including Free.", "MAX_CODE_ADDON_INELIGIBLE");
     const active = await prisma.maxCodeSubscription.findFirst({ where: { userId, environment: "LIVE", status: { in: ["ACTIVE", "CANCEL_AT_PERIOD_END", "PAST_DUE"] }, currentPeriodEnd: { gt: new Date() } } });
     if (active) throw AppError.conflict("A Max Code subscription is already active.", "MAX_CODE_ALREADY_ACTIVE");
 
