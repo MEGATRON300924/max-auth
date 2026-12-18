@@ -95,19 +95,19 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "vercel", name: "Vercel", category: "developer", provider: "VERCEL",
-    status: "AVAILABLE", description: "Inspect projects, deployments, build logs and supported deployment operations.",
+    status: "IN_DEVELOPMENT", description: "Inspect projects, deployments, build logs and supported deployment operations.",
     planAccess: { ONE: "FULL" }, entitlementKey: "MAX_CODE",
     features: [read("deployments.read", "Inspect deployments and logs"), write("projects.write", "Manage supported project settings"), execute("deployments.execute", "Trigger authorised deployments")]
   },
   {
     id: "supabase", name: "Supabase", category: "developer", provider: "SUPABASE",
-    status: "AVAILABLE", description: "Inspect projects, database schemas and supported database operations.",
+    status: "IN_DEVELOPMENT", description: "Inspect projects, database schemas and supported database operations.",
     planAccess: { ONE: "FULL" }, entitlementKey: "MAX_CODE",
     features: [read("database.read", "Inspect database resources"), write("database.write", "Modify authorised database resources"), execute("sql.execute", "Execute authorised SQL")]
   },
   {
     id: "render", name: "Render", category: "developer", provider: "RENDER",
-    status: "AVAILABLE", description: "Inspect services, deployments, logs and supported infrastructure operations.",
+    status: "IN_DEVELOPMENT", description: "Inspect services, deployments, logs and supported infrastructure operations.",
     planAccess: { ONE: "FULL" }, entitlementKey: "MAX_CODE",
     features: [read("services.read", "Inspect services and logs"), write("services.write", "Manage supported service settings"), execute("deployments.execute", "Trigger authorised deployments")]
   },
