@@ -84,8 +84,7 @@ export async function authenticateBrowserOAuth(
     const origin = req.header("origin") || "";
     const trustedOrigins = [
       "https://schools.max-ai.name.ng",
-      "https://teachers.max-ai.name.ng",
-      "https://chat.max-ai.name.ng"
+      "https://teachers.max-ai.name.ng"
     ];
     if (!trustedOrigins.includes(origin)) {
       return next(AppError.forbidden("This browser request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED"));
@@ -94,7 +93,7 @@ export async function authenticateBrowserOAuth(
 
   try {
     const result = await oauthService.introspect(token);
-    const allowedClients = new Set(["max_client_vA5p1zFbyNHuilFx", "max_client_OHnbfpb_bEfwe1z9"]);
+    const allowedClients = new Set(["max_client_vA5p1zFbyNHuilFx"]);
     if (!result.active || !result.user || !result.client_id || !allowedClients.has(result.client_id)) {
       return next(AppError.unauthorized("The MAX browser session is invalid or expired", "INVALID_TOKEN"));
     }
