@@ -133,13 +133,13 @@ function bearer(req: Request) {
 function isBrowserOAuthClient(clientId: string) { return BROWSER_OAUTH_CLIENTS.has(clientId); }
 function setBrowserSessionCookies(res: Response, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
   if (!env.isProduction) return;
-  const options = { domain: ".max-ai.name.ng", path: "/api/v1", httpOnly: true, secure: true, sameSite: "lax" as const };
+  const options = { domain: ".max-ai.name.ng", path: "/api", httpOnly: true, secure: true, sameSite: "lax" as const };
   res.cookie(ACCESS_COOKIE, tokens.access_token, { ...options, maxAge: Math.max(60, tokens.expires_in) * 1000 });
   if (tokens.refresh_token) res.cookie(REFRESH_COOKIE, tokens.refresh_token, { ...options, maxAge: 30 * 24 * 60 * 60 * 1000 });
 }
 function clearBrowserSessionCookies(res: Response) {
   if (!env.isProduction) return;
-  const options = { domain: ".max-ai.name.ng", path: "/api/v1", httpOnly: true, secure: true, sameSite: "lax" as const };
+  const options = { domain: ".max-ai.name.ng", path: "/api", httpOnly: true, secure: true, sameSite: "lax" as const };
   res.clearCookie(ACCESS_COOKIE, options);
   res.clearCookie(REFRESH_COOKIE, options);
 }
