@@ -204,7 +204,7 @@ export const oauthController = {
       const refreshToken = browserClient ? req.cookies?.[REFRESH_COOKIE] : "";
       if (accessToken) await oauthService.revokeToken(accessToken, credentials.clientId, credentials.clientSecret);
       if (refreshToken) await oauthService.revokeToken(refreshToken, credentials.clientId, credentials.clientSecret);
-      clearBrowserSessionCookies(res);
+      if (browserClient) clearBrowserSessionCookies(res);
       return res.status(200).json({});
     } catch (err) { next(err); }
   },
