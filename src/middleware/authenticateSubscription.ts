@@ -10,12 +10,6 @@ function browserOAuthCookie(req: Request): string {
   if (!item) return "";
   try { return decodeURIComponent(item.slice("__Secure-max_oauth_access=".length)); } catch { return ""; }
 }
-function assertBrowserOrigin(req: Request): AppError | null {
-  const origin = req.header("origin") || "";
-  const allowed = ["https://chat.max-ai.name.ng", "https://schools.max-ai.name.ng", "https://teachers.max-ai.name.ng"];
-  return allowed.includes(origin) ? null : AppError.forbidden("This browser request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED");
-}
-
 // MAX Chat signs in with OAuth, so its access tokens are opaque and cannot be
 // verified as first-party session JWTs. Read-only subscription endpoints accept
 // either: native JWTs keep their existing session checks, and OAuth tokens are
