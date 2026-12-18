@@ -63,7 +63,15 @@ describe("authenticateConnectedAccounts", () => {
     const req = request("header.payload.signature");
     const next = jest.fn();
     await authenticateConnectedAccounts(req, response(), next);
-    expect(authenticateMock).toHaveBeenCalledWith(req, expect.anything(), next);
+    expect(authenticateMock).toHaveBeenCalledWith(req, expect.anything(), expect.any(Function));
+
+    // The session middleware must finish validating the JWT before the
+    // integration entitlement check runs. Execute its continuation as
+    // Express would after successful authentication.
+    const afterSessionAuthentication = authenticateMock.mock.calls[0][2] as NextFunction;
+    afterSessionAuthentication();
+    await Promise.resolve();
+
     expect(authorizeRequestMock).toHaveBeenCalledWith("session-user", "/github/repos", "GET");
     expect(introspectMock).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledWith();
