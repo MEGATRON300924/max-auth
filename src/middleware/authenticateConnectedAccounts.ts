@@ -3,6 +3,12 @@ import { authenticate } from "./authenticate";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 
+function assertBrowserOrigin(req: Request): AppError | null {
+  const origin = req.header("origin") || "";
+  const allowed = ["https://chat.max-ai.name.ng"];
+  return allowed.includes(origin) ? null : AppError.forbidden("This browser request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED");
+}
+
 function browserOAuthCookie(req: Request): string {
   const origin = req.header("origin") || "";
   const cookieName = origin === "https://chat.max-ai.name.ng"
