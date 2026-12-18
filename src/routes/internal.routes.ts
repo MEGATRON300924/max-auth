@@ -15,6 +15,7 @@ import { spotlightReviewAccessController } from "../controllers/spotlightReviewA
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
 import { maxCodeController } from "../controllers/maxCode.controller";
 import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlement.service";
+import { integrationEntitlementService } from "../services/integrationEntitlement.service";
 
 const router = Router();
 
@@ -474,6 +475,7 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
       source: entitlement.source,
       limits: entitlement.plan.limits,
       features: entitlement.plan.features,
+      integrationEntitlements: (await integrationEntitlementService.resolve(userId)).integrations,
       subscriptionStatus: subscription?.status ?? (["ADMIN_GRANT", "OWNER"].includes(entitlement.source) ? "COMPLIMENTARY" : "FREE"),
       currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
       cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
