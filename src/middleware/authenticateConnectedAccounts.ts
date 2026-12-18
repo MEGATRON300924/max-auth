@@ -27,7 +27,7 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
   const bearerToken = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const cookieToken = !bearerToken ? browserOAuthCookie(req) : "";
   const token = bearerToken || cookieToken;
-  const isConnectionStart = req.method === "GET" && /\\/connect$/.test(req.path);
+  const isConnectionStart = req.method === "GET" && /\/connect$/.test(req.path);
   if (cookieToken && (isConnectionStart || !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase()))) {
     const originFailure = assertBrowserOrigin(req);
     if (originFailure) return next(originFailure);
