@@ -137,7 +137,7 @@ function isProductionBrowserRequest(req: Request) {
 }
 function setBrowserSessionCookies(req: Request, res: Response, tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
   if (!isProductionBrowserRequest(req)) return;
-  const options = { domain: ".max-ai.name.ng", path: "/api", httpOnly: true, secure: true, sameSite: "lax" as const };
+  const options = { domain: env.COOKIE_DOMAIN, path: "/api", httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAME_SITE as "strict" | "lax" | "none" };
   res.cookie(ACCESS_COOKIE, tokens.access_token, { ...options, maxAge: Math.max(60, tokens.expires_in) * 1000 });
   if (tokens.refresh_token) res.cookie(REFRESH_COOKIE, tokens.refresh_token, { ...options, maxAge: env.SESSION_ABSOLUTE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000 });
 }
