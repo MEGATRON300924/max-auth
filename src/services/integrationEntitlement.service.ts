@@ -8,7 +8,7 @@ type IntegrationRule = { id: string; name: string; status: "AVAILABLE" | "IN_DEV
 const FREE: IntegrationPermission[] = ["READ"];
 const FULL: IntegrationPermission[] = ["READ", "WRITE", "EXECUTE"];
 const catalogue: IntegrationRule[] = [
-  { id: "google_drive", name: "Google Drive", status: "AVAILABLE", plans: { FREE, STUDENT: FULL, ONE: FULL } },
+  { id: "google_drive", name: "Google Drive", status: "AVAILABLE", plans: { FREE, STUDENT: FULL, ONE: FULL }, maxCode: true },
   { id: "google_docs", name: "Google Docs", status: "AVAILABLE", plans: { FREE, STUDENT: FULL, ONE: FULL } },
   { id: "google_sheets", name: "Google Sheets", status: "AVAILABLE", plans: { STUDENT: FULL, ONE: FULL } },
   { id: "gmail", name: "Gmail", status: "AVAILABLE", plans: { STUDENT: FULL, ONE: FULL } },
@@ -36,7 +36,12 @@ const catalogue: IntegrationRule[] = [
   { id: "build_services", name: "Build services", status: "AVAILABLE", plans: {}, maxCode: true },
   { id: "deployment_services", name: "Deployment services", status: "IN_DEVELOPMENT", plans: {}, maxCode: true },
   { id: "max_home", name: "MAX Home", status: "AVAILABLE", plans: { FREE: FULL, STUDENT: FULL, ONE: FULL } },
-  { id: "max_study", name: "MAX Study tools", status: "AVAILABLE", plans: { STUDENT: FULL, ONE: FULL } }
+  { id: "max_study", name: "MAX Study tools", status: "AVAILABLE", plans: { STUDENT: FULL } },
+  { id: "google_workspace_education", name: "Google Workspace for Education", status: "IN_DEVELOPMENT", plans: {} },
+  { id: "microsoft_365_education", name: "Microsoft 365 Education", status: "IN_DEVELOPMENT", plans: {} },
+  { id: "moodle", name: "Moodle", status: "COMING_SOON", plans: {} },
+  { id: "school_management_systems", name: "School management systems", status: "COMING_SOON", plans: {} },
+  { id: "max_ai_schools", name: "MAX AI Schools organisation access", status: "IN_DEVELOPMENT", plans: {} }
 ];
 
 const pathRules: Array<{ match: RegExp; integration: string; permission: IntegrationPermission }> = [
