@@ -206,7 +206,7 @@ export const oauthController = {
         if (!refreshToken) throw AppError.unauthorized("No active browser session", "INVALID_GRANT");
         const tokens = await oauthService.refreshAccessToken(refreshToken, credentials.clientId, credentials.clientSecret);
         if (browserClient) {
-          setBrowserSessionCookies(req, res, tokens);
+          setBrowserSessionCookies(req, res, credentials.clientId, tokens);
           return res.json({ authenticated: true, expires_in: tokens.expires_in, scope: tokens.scope });
         }
         return res.json(tokens);
