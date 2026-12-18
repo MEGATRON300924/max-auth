@@ -20,6 +20,9 @@ const catalogue: IntegrationRule[] = [
   { id: "github", name: "GitHub", status: "AVAILABLE", plans: { ONE: FULL }, maxCode: true },
   { id: "microsoft_onedrive", name: "Microsoft OneDrive", status: "AVAILABLE", plans: { STUDENT: FREE, ONE: FULL } },
   { id: "microsoft_teams", name: "Microsoft Teams", status: "AVAILABLE", plans: { STUDENT: FREE, ONE: FULL } },
+  { id: "microsoft_mail", name: "Microsoft Mail", status: "AVAILABLE", plans: {} },
+  { id: "microsoft_calendar", name: "Microsoft Calendar", status: "AVAILABLE", plans: {} },
+  { id: "microsoft_todo", name: "Microsoft To Do", status: "AVAILABLE", plans: {} },
   { id: "x", name: "X", status: "AVAILABLE", plans: {} },
   { id: "instagram", name: "Instagram", status: "AVAILABLE", plans: {} },
   { id: "tiktok", name: "TikTok", status: "AVAILABLE", plans: {} },
@@ -60,6 +63,9 @@ const pathRules: Array<{ match: RegExp; integration: string; permission: Integra
   { match: /^\/instagram\//, integration: "instagram", permission: "READ" },
   { match: /^\/tiktok\//, integration: "tiktok", permission: "READ" },
   { match: /^\/microsoft\/drive/, integration: "microsoft_onedrive", permission: "READ" },
+  { match: /^\/microsoft\/mail/, integration: "microsoft_mail", permission: "READ" },
+  { match: /^\/microsoft\/calendar/, integration: "microsoft_calendar", permission: "READ" },
+  { match: /^\/microsoft\/todo/, integration: "microsoft_todo", permission: "READ" },
   { match: /^\/microsoft\//, integration: "microsoft_teams", permission: "READ" }
 ];
 
@@ -88,12 +94,12 @@ export const integrationEntitlementService = {
       const planPermissions = item.plans[planCode] ?? [];
       const codeGranted = Boolean(item.maxCode && code.enabled);
       const available = item.status === "AVAILABLE";
-      const permissions = available ? (codeGranted ? FULL : planPermissions) : [];
+      const permissions = item.id === "max_home" ? FULL : available ? (codeGranted ? FULL : planPermissions) : [];
       return {
         id: item.id, name: item.name, status: item.status,
         eligible: permissions.length > 0,
         permissions,
-        entitlementSource: codeGranted ? code.source : permissions.length ? (planCode === "FREE" ? "BASE_FREE" : "BASE_PLAN") : null
+        entitlementSource: item.id === "max_home" ? "ALWAYS_FREE" : codeGranted ? code.source : permissions.length ? (planCode === "FREE" ? "BASE_FREE" : "BASE_PLAN") : null
       };
     });
     return { plan: planCode, planSource: base.source, integrations };
