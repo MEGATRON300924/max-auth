@@ -4,6 +4,9 @@ import { verifyAccessToken } from "../security/jwt";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 
+const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
+const READ_SCOPE = "account:read";
+
 function browserOAuthCookie(req: Request): string {
   const origin = req.header("origin") || "";
   const cookieName = origin === "https://chat.max-ai.name.ng"
