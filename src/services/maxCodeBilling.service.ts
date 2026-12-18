@@ -62,7 +62,7 @@ export const maxCodeBillingService = {
     const tier = await baseTier(user.id, user.username);
     const currency = country === "NG" ? "NGN" : "USD";
     return {
-      country, currency, usage, maxOneIncluded: tier === "ONE",
+      country, currency, usage, maxOneIncluded: false,
       activeSubscription: active ? { purchaseSource: active.purchaseSource, status: active.status, currentPeriodEnd: active.currentPeriodEnd, cancelAtPeriodEnd: active.cancelAtPeriodEnd, checkoutUrl: active.checkoutUrl, provider: active.provider, amountMinor: active.amountMinor, currency: active.currency } : null,
       products: [
         { code: "STANDALONE", name: "Max Code", price: currency === "NGN" ? 5000 : 5.99, currency, interval: "monthly", allowance: 500, available: !active },
