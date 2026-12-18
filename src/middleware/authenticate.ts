@@ -4,7 +4,6 @@ import { AppError } from "../utils/AppError";
 import { sessionRepository } from "../repositories/session.repository";
 import { isNativeSessionValid } from "../security/sessionValidation";
 import { oauthService } from "../services/oauth.service";
-import { env } from "../config/env";
 
 /**
  * Requires a valid Bearer access token in the Authorization header.
