@@ -43,7 +43,16 @@ describe("Max Code product entitlements remain separate from base MAX plans", ()
     expect(mocks.resolveBase).toHaveBeenCalledWith("user-1", expect.any(Date));
   });
 
-  it("grants the add-on only alongside an eligible paid base plan", async () => {
+  it("grants the add-on to Free users without replacing their base plan", async () => {
+    mocks.codeSubscriptionFindFirst.mockResolvedValue(codeSub("ADDON"));
+    const summary = await maxCodeUsageService.summary("user-1");
+    expect(summary.enabled).toBe(true);
+    expect(summary.source).toBe("ADDON");
+    expect(summary.allowance).toBe(100);
+    expect(mocks.resolveBase).toHaveBeenCalledWith("user-1", expect.any(Date));
+  });
+
+  it("grants the add-on alongside an eligible paid base plan", async () => {
     mocks.resolveBase.mockResolvedValue({
       tier: "PRO", source: "SUBSCRIPTION", isPaidSubscription: true,
       subscription: { tier: "PRO" }, adminGrant: null
@@ -55,23 +64,28 @@ describe("Max Code product entitlements remain separate from base MAX plans", ()
     expect(summary.allowance).toBe(100);
   });
 
-  it("does not treat an add-on as a replacement for a Free base plan", async () => {
-    mocks.codeSubscriptionFindFirst.mockResolvedValue(codeSub("ADDON"));
-    const summary = await maxCodeUsageService.summary("user-1");
-    expect(summary.enabled).toBe(false);
-    expect(summary.source).toBeNull();
-  });
-
-  it("keeps Max One inclusion independent of standalone and add-on subscriptions", async () => {
+  it("does not include Max Code automatically with MAX One", async () => {
     mocks.resolveBase.mockResolvedValue({
       tier: "ONE", source: "ADMIN_GRANT", isPaidSubscription: false,
       subscription: null, adminGrant: { tier: "ONE" }
     });
     const summary = await maxCodeUsageService.summary("user-1");
+    expect(summary.enabled).toBe(false);
+    expect(summary.source).toBeNull();
+    expect(summary.allowance).toBe(0);
+    expect(mocks.codeSubscriptionFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows a MAX One user to activate Max Code separately through the add-on", async () => {
+    mocks.resolveBase.mockResolvedValue({
+      tier: "ONE", source: "ADMIN_GRANT", isPaidSubscription: false,
+      subscription: null, adminGrant: { tier: "ONE" }
+    });
+    mocks.codeSubscriptionFindFirst.mockResolvedValue(codeSub("ADDON"));
+    const summary = await maxCodeUsageService.summary("user-1");
     expect(summary.enabled).toBe(true);
-    expect(summary.source).toBe("MAX_ONE_INCLUDED");
-    expect(summary.allowance).toBe(1000);
-    expect(mocks.codeSubscriptionFindFirst).not.toHaveBeenCalled();
+    expect(summary.source).toBe("ADDON");
+    expect(summary.allowance).toBe(100);
   });
 });
 

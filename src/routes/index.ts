@@ -22,6 +22,7 @@ import subscriptionRoutes from "./subscription.routes";
 import familySharesRoutes from "./family-shares.routes";
 import partnerIntegrationRoutes from "./partner-integrations.routes";
 import newsletterRoutes from "./newsletter.routes";
+import integrationsRoutes from "./integrations.routes";
 
 const router = Router();
 
@@ -32,6 +33,7 @@ router.use("/devices", deviceRoutes);
 router.use("/security", securityRoutes);
 router.use("/mfa", mfaRoutes);
 router.use("/connected-accounts", connectedAccountsRoutes);
+router.use("/integrations", integrationsRoutes);
 router.use("/oauth", oauthRoutes);
 router.use("/webhooks", webhookRoutes);
 router.use("/status", statusRoutes);
