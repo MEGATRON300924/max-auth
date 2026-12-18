@@ -3,11 +3,11 @@ import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
 import { resolveSubscriptionEntitlement } from "./subscriptionEntitlement.service";
 
-type Source = "MAX_ONE_INCLUDED" | "STANDALONE" | "ADDON";
+type Source = "STANDALONE" | "ADDON";
 type Entitlement =
   | { enabled: true; source: Source; allowance: number; periodStart: Date; periodEnd: Date }
   | { enabled: false; source: null; allowance: 0; periodStart: Date; periodEnd: Date };
-const eligibleAddonTiers = new Set(["STUDENT", "PLUS", "PRO", "ULTRA"]);
+const eligibleAddonTiers = new Set(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"]);
 
 function monthlyWindow(start?: Date | null, end?: Date | null) {
   const now = new Date();
@@ -21,11 +21,6 @@ async function resolveEntitlement(userId: string): Promise<Entitlement> {
   const now = new Date();
   const base = await resolveSubscriptionEntitlement(userId, now);
   const baseTier = base.tier;
-  if (baseTier === "ONE") {
-    const window = monthlyWindow();
-    return { enabled: true, source: "MAX_ONE_INCLUDED", allowance: env.MAX_CODE_MAX_ONE_MONTHLY_ALLOWANCE, ...window };
-  }
-
   const codeSubscription = await prisma.maxCodeSubscription.findFirst({
     where: {
       userId,
@@ -41,8 +36,7 @@ async function resolveEntitlement(userId: string): Promise<Entitlement> {
     return { enabled: true, source: "STANDALONE", allowance: env.MAX_CODE_STANDALONE_MONTHLY_ALLOWANCE, ...window };
   }
 
-  const addonBaseEligible = eligibleAddonTiers.has(String(baseTier)) &&
-    (base.isPaidSubscription || base.source === "ADMIN_GRANT");
+  const addonBaseEligible = eligibleAddonTiers.has(String(baseTier));
   if (codeSubscription?.purchaseSource === "ADDON" && addonBaseEligible) {
     const window = monthlyWindow(codeSubscription.currentPeriodStart, codeSubscription.currentPeriodEnd);
     return { enabled: true, source: "ADDON", allowance: env.MAX_CODE_ADDON_MONTHLY_ALLOWANCE, ...window };
