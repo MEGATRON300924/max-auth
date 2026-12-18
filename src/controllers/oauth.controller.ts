@@ -212,8 +212,7 @@ export const oauthController = {
   async businesses(req: Request, res: Response, next: NextFunction) {
     try {
       noStore(res);
-      const header = req.header("authorization") || "";
-      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+      const token = bearer(req) || "";
       if (!token) throw AppError.unauthorized("A MAX Account access token is required", "INVALID_TOKEN");
       const result = await oauthService.introspect(token);
       if (!result.active || !result.user) throw AppError.unauthorized("This MAX Account session is inactive", "INVALID_TOKEN"); if (!result.scopes.includes("business:read")) throw AppError.forbidden("The access token does not include business:read permission", "INSUFFICIENT_SCOPE");
