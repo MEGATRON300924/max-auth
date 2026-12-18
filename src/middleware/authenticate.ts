@@ -72,30 +72,32 @@ export async function authenticateBrowserOAuth(
   next: NextFunction
 ) {
   const header = req.headers.authorization;
-  if (header?.startsWith("Bearer ")) return authenticate(req, _res, next);
-
+  const bearerToken = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const cookieHeader = req.headers.cookie || "";
   const cookieName = "__Secure-max_schools_access";
   const cookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith(cookieName + "="));
-  let token = "";
-  try { token = cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : ""; } catch { token = ""; }
+  let cookieToken = "";
+  try { cookieToken = cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : ""; } catch { cookieToken = ""; }
+  const token = bearerToken || cookieToken;
   if (!token) return next(AppError.unauthorized("A MAX browser session is required", "AUTH_REQUIRED"));
 
-  if (!["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase())) {
+  const usingCookieSession = !bearerToken && Boolean(cookieToken);
+  if (usingCookieSession && !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase())) {
     const origin = req.header("origin") || "";
-    const trustedOrigins = [
-      "https://schools.max-ai.name.ng",
-      "https://teachers.max-ai.name.ng"
-    ];
+    const trustedOrigins = ["https://schools.max-ai.name.ng", "https://teachers.max-ai.name.ng"];
     if (!trustedOrigins.includes(origin)) {
       return next(AppError.forbidden("This browser request did not originate from an approved MAX application", "CSRF_ORIGIN_REJECTED"));
     }
   }
 
+  // Keep older Schools releases working during the staged rollout. First-party
+  // JWTs retain the native session check; legacy OAuth bearer tokens are
+  // introspected and restricted to the official MAX Schools client.
+  if (bearerToken && token.split(".").length === 3) return authenticate(req, _res, next);
+
   try {
     const result = await oauthService.introspect(token);
-    const allowedClients = new Set(["max_client_vA5p1zFbyNHuilFx"]);
-    if (!result.active || !result.user || !result.client_id || !allowedClients.has(result.client_id)) {
+    if (!result.active || !result.user || result.client_id !== "max_client_vA5p1zFbyNHuilFx") {
       return next(AppError.unauthorized("The MAX browser session is invalid or expired", "INVALID_TOKEN"));
     }
     req.user = {
