@@ -164,7 +164,7 @@ export const oauthController = {
       noStore(res);
       const body = req.body || {};
       const credentials = clientCredentials(req);
-      const browserClient = isBrowserOAuthClient(credentials.clientId);
+      const browserClient = env.isProduction && isBrowserOAuthClient(credentials.clientId);
       if (body.grant_type === "authorization_code") {
         const tokens = await oauthService.exchangeCode({
           code: body.code,
