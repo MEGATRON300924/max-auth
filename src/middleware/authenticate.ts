@@ -75,9 +75,10 @@ export async function authenticateBrowserOAuth(
   if (header?.startsWith("Bearer ")) return authenticate(req, _res, next);
 
   const cookieHeader = req.headers.cookie || "";
-  const cookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("__Secure-max_oauth_access="));
+  const cookieName = "__Secure-max_schools_access";
+  const cookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith(cookieName + "="));
   let token = "";
-  try { token = cookie ? decodeURIComponent(cookie.slice("__Secure-max_oauth_access=".length)) : ""; } catch { token = ""; }
+  try { token = cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : ""; } catch { token = ""; }
   if (!token) return next(AppError.unauthorized("A MAX browser session is required", "AUTH_REQUIRED"));
 
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase())) {
