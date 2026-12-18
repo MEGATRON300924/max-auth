@@ -1,4 +1,3 @@
-import { Request } from "express";
 import { resolveSubscriptionEntitlement } from "./subscriptionEntitlement.service";
 import { maxCodeUsageService } from "./maxCodeUsage.service";
 import { AppError } from "../utils/AppError";
@@ -8,7 +7,6 @@ type IntegrationRule = { id: string; name: string; status: "AVAILABLE" | "IN_DEV
 
 const FREE: IntegrationPermission[] = ["READ"];
 const FULL: IntegrationPermission[] = ["READ", "WRITE", "EXECUTE"];
-const STUDENT_GOOGLE: IntegrationPermission[] = FULL;
 const catalogue: IntegrationRule[] = [
   { id: "google_drive", name: "Google Drive", status: "AVAILABLE", plans: { FREE, STUDENT: FULL, ONE: FULL } },
   { id: "google_docs", name: "Google Docs", status: "AVAILABLE", plans: { FREE, STUDENT: FULL, ONE: FULL } },
@@ -48,15 +46,20 @@ const pathRules: Array<{ match: RegExp; integration: string; permission: Integra
   { match: /^\/google\/gmail\/messages\/send$/, integration: "gmail", permission: "EXECUTE" },
   { match: /^\/google\/gmail\/messages\/[^/]+\/modify$/, integration: "gmail", permission: "WRITE" },
   { match: /^\/google\/gmail\//, integration: "gmail", permission: "READ" },
-  { match: /^\/google\/calendar\/events$/, integration: "google_calendar", permission: "WRITE" },
-  { match: /^\/google\/calendar\/events\/[^/]+$/, integration: "google_calendar", permission: "WRITE" },
+  { match: /^\/google\/calendar\/events$/, integration: "google_calendar", permission: "READ" },
+  { match: /^\/google\/calendar\/events\/[^/]+$/, integration: "google_calendar", permission: "READ" },
   { match: /^\/google\/calendar/, integration: "google_calendar", permission: "READ" },
   { match: /^\/spotify\/(play|pause|next|previous|refresh)$/, integration: "spotify", permission: "EXECUTE" },
   { match: /^\/spotify\//, integration: "spotify", permission: "READ" },
   { match: /^\/youtube-music\//, integration: "youtube_music", permission: "READ" },
+  { match: /^\/google\/youtube-music\//, integration: "youtube_music", permission: "READ" },
   { match: /^\/google\/youtube\//, integration: "youtube", permission: "READ" },
   { match: /^\/discord\//, integration: "discord", permission: "READ" },
   { match: /^\/github\//, integration: "github", permission: "READ" },
+  { match: /^\/x\//, integration: "x", permission: "READ" },
+  { match: /^\/instagram\//, integration: "instagram", permission: "READ" },
+  { match: /^\/tiktok\//, integration: "tiktok", permission: "READ" },
+  { match: /^\/microsoft\/drive/, integration: "microsoft_onedrive", permission: "READ" },
   { match: /^\/microsoft\//, integration: "microsoft_teams", permission: "READ" }
 ];
 
