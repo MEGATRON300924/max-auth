@@ -638,3 +638,12 @@ Next Priority 1 tasks after PR #162 validation: complete cancellation/timeout te
 
 - Review readiness: backend PR #162 and Chat PR #161 have passed their respective CI workflows and were marked Ready for review, not merged. PR #161 is mergeable and depends on backend PR #162 being merged/deployed. PR #162's current mergeability is still reported false by GitHub, so investigate that state before attempting a merge.
 - Generic execution contract spec is in draft PR #163; implementation of the generic execution queue and Node.js/TypeScript adapter remains the next substantive Priority 1 engineering task.
+
+
+MAX CODE GENERIC EXECUTION UPDATE — 2026-12-19
+- Status supersedes earlier notes above that described backend PR #162, Chat PR #161 and backend PR #163 as open/draft: all three have since been merged. Backend #162 adds Android build cancellation/timeout; Chat #161 adds the Android build API/cancel UI wiring; backend #163 merges the generic execution contract specification.
+- MAX Backend PR #164 is now open for the first generic execution vertical slice. It adds a separate durable CodeExecutionJob/CodeExecutionEvent queue, user/worker APIs, lease fencing and an initial Node.js worker for install/build/test/lint/typecheck.
+- No MAX Auth source change is required in this slice: MAX Backend continues to reserve/release MAX Code usage through the existing MAX Auth usage endpoints. MAX Auth remains the sole source of truth for entitlement and usage.
+- PR #164 is not merged and its CI is still running. No live worker execution, VPS deployment or production enablement is claimed.
+- Generic execution is fail-closed by default. Backend feature flags and worker startup require explicit restricted-egress configuration. Do not enable until the VPS and dependency-proxy egress policy are tested.
+- Follow-up: verify backend PR #164 CI and merge only after all required checks pass; later review whether usage settlement/reconciliation requires any MAX Auth API changes. Priority 1 remains IN PROGRESS.
