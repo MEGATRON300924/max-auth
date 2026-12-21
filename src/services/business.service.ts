@@ -296,17 +296,49 @@ export const businessService = {
   async acceptInvitation(userId: string, token: string, context: Context) {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, status: true, verificationStatus: true } });
     if (!user || user.status !== "ACTIVE" || user.verificationStatus !== "VERIFIED") throw AppError.forbidden("Accepting a business invitation requires an active, email-verified MAX Account.", "BUSINESS_INVITATION_EMAIL_NOT_VERIFIED");
+
     const invitation = await prisma.businessInvitation.findUnique({ where: { tokenHash: tokenHash(token) }, include: { business: true } });
-    if (!invitation || invitation.status !== BusinessInvitationStatus.PENDING || invitation.expiresAt <= new Date() || invitation.business.status !== BusinessStatus.ACTIVE) {
+    if (!invitation || invitation.business.status !== BusinessStatus.ACTIVE) {
       throw AppError.badRequest("This business invitation is invalid, revoked, or expired", "BUSINESS_INVITATION_INVALID");
     }
     if (user.email.toLowerCase() !== invitation.email.toLowerCase()) throw AppError.forbidden("Sign in with the MAX Account invited at this email address", "BUSINESS_INVITATION_EMAIL_MISMATCH");
+
+    // Accept is intentionally idempotent: React Strict Mode, browser retries, or
+    // two open tabs can submit the same one-time link more than once. If this
+    // exact invited account already has the active membership, return success.
+    if (invitation.status === BusinessInvitationStatus.ACCEPTED) {
+      const existing = await prisma.businessMembership.findUnique({
+        where: { businessId_userId: { businessId: invitation.businessId, userId } },
+      });
+      if (existing?.status === BusinessMemberStatus.ACTIVE) {
+        return { membership: existing, business: this.safeBusiness(invitation.business) };
+      }
+      throw AppError.badRequest("This business invitation is invalid, revoked, or expired", "BUSINESS_INVITATION_INVALID");
+    }
+    if (invitation.status !== BusinessInvitationStatus.PENDING || invitation.expiresAt <= new Date()) {
+      throw AppError.badRequest("This business invitation is invalid, revoked, or expired", "BUSINESS_INVITATION_INVALID");
+    }
+
     const result = await prisma.$transaction(async (tx) => {
       const updatedInvitation = await tx.businessInvitation.updateMany({
         where: { id: invitation.id, status: BusinessInvitationStatus.PENDING, expiresAt: { gt: new Date() } },
         data: { status: BusinessInvitationStatus.ACCEPTED, acceptedAt: new Date() },
       });
-      if (updatedInvitation.count !== 1) throw AppError.conflict("This invitation has already been used", "BUSINESS_INVITATION_ALREADY_USED");
+
+      if (updatedInvitation.count !== 1) {
+        // A concurrent request may have won the one-time acceptance race.
+        // Treat it as success only when the same invited user is now an active
+        // member; revoked/expired invitations and other accounts still fail.
+        const [currentInvitation, existingMembership] = await Promise.all([
+          tx.businessInvitation.findUnique({ where: { id: invitation.id } }),
+          tx.businessMembership.findUnique({ where: { businessId_userId: { businessId: invitation.businessId, userId } } }),
+        ]);
+        if (currentInvitation?.status === BusinessInvitationStatus.ACCEPTED && existingMembership?.status === BusinessMemberStatus.ACTIVE) {
+          return existingMembership;
+        }
+        throw AppError.conflict("This invitation has already been used", "BUSINESS_INVITATION_ALREADY_USED");
+      }
+
       const member = await tx.businessMembership.upsert({
         where: { businessId_userId: { businessId: invitation.businessId, userId } },
         create: { businessId: invitation.businessId, userId, role: invitation.role, status: BusinessMemberStatus.ACTIVE },
