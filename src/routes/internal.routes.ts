@@ -9,7 +9,7 @@ import { personalizationController } from "../controllers/personalization.contro
 import { internalGoogleController } from "../controllers/internalGoogle.controller";
 import { internalSpotifyController } from "../controllers/internalSpotify.controller";
 import { tiktokService } from "../services/tiktok.service";
-import { mailService } from "../services/mail.service";
+import { escapeEmailHtml, mailService } from "../services/mail.service";
 import { env } from "../config/env";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
@@ -324,9 +324,6 @@ router.post("/school-requests/notify", authenticateMaxServiceToken, async (req, 
   }
 
   const data = parsed.data;
-  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[character] ?? character);
   const rows: Array<[string, string]> = [
     ["School", data.schoolName],
     ["Address", data.address || "Not provided"],
@@ -342,7 +339,7 @@ router.post("/school-requests/notify", authenticateMaxServiceToken, async (req, 
   ];
   const textBody = ["A student submitted a request to add a school to MAX AI for Schools.", "", ...rows.map(([label, value]) => label + ": " + value)].join("\n");
   const htmlBody = `<h2>New MAX AI for Schools request</h2><p>This is a request for review. The school has not been registered automatically.</p><table>` +
-    rows.map(([label, value]) => `<tr><th align="left" style="padding:6px 12px 6px 0">${escapeHtml(label)}</th><td style="padding:6px 0">${escapeHtml(value)}</td></tr>`).join("") +
+    rows.map(([label, value]) => `<tr><th align="left" style="padding:6px 12px 6px 0">${escapeEmailHtml(label)}</th><td style="padding:6px 0">${escapeEmailHtml(value)}</td></tr>`).join("") +
     `</table>`;
 
   try {
