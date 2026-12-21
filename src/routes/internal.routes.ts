@@ -343,9 +343,12 @@ router.post("/school-requests/notify", authenticateMaxServiceToken, async (req, 
     `</table>`;
 
   try {
-    await Promise.all(env.SCHOOL_REQUEST_NOTIFY_EMAILS.map(to => mailService.send({
-      to, subject: "New MAX AI for Schools request: " + data.schoolName, text: textBody, html: htmlBody
-    })));
+    await mailService.send({
+      to: env.SCHOOL_REQUEST_NOTIFY_EMAILS,
+      subject: "New MAX AI for Schools request: " + data.schoolName,
+      text: textBody,
+      html: htmlBody
+    });
     return ok(res, { sent: true, recipientCount: env.SCHOOL_REQUEST_NOTIFY_EMAILS.length });
   } catch (error) {
     return next(error);
