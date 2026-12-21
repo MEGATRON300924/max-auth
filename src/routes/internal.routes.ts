@@ -98,6 +98,49 @@ router.get("/identity/discord/:providerAccountId", authenticateMaxServiceToken, 
 });
 
 router.use("/users/:userId", authenticateMaxService);
+
+ // Public-profile affiliation lookup. This service-only endpoint returns no contact,
+ // billing, legal-address, or private organisation data.
+ router.get("/users/:userId/organisations", async (req, res, next) => {
+   try {
+     const memberships = await prisma.businessMembership.findMany({
+       where: {
+         userId: req.params.userId,
+         status: "ACTIVE",
+         business: {
+           status: "ACTIVE",
+           verificationStatus: "VERIFIED",
+           emailVerifiedAt: { not: null }
+         }
+       },
+       orderBy: { createdAt: "asc" },
+       select: {
+         role: true,
+         createdAt: true,
+         business: {
+           select: {
+             businessId: true,
+             displayName: true,
+             businessType: true,
+             logoUrl: true
+           }
+         }
+       }
+     });
+     res.setHeader("Cache-Control", "no-store");
+     return ok(res, {
+       organisations: memberships.map(({ role, createdAt, business }) => ({
+         id: business.businessId,
+         name: business.displayName,
+         type: business.businessType.trim().toUpperCase() === "EDUCATION" ? "EDUCATION" : "BUSINESS",
+         logoUrl: business.logoUrl,
+         role,
+         joinedAt: createdAt
+       }))
+     });
+   } catch (error) { next(error); }
+ });
+
 router.post("/users/:userId/max-code/usage/consume", (req, res, next) => maxCodeController.consume(req, res, next));
 router.post("/users/:userId/max-code/usage/release", (req, res, next) => maxCodeController.release(req, res, next));
 
