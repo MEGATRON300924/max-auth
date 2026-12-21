@@ -9,7 +9,7 @@ import { personalizationController } from "../controllers/personalization.contro
 import { internalGoogleController } from "../controllers/internalGoogle.controller";
 import { internalSpotifyController } from "../controllers/internalSpotify.controller";
 import { tiktokService } from "../services/tiktok.service";
-import { mailService } from "../services/mail.service";
+import { escapeEmailHtml, mailService } from "../services/mail.service";
 import { env } from "../config/env";
 import { spotlightReviewAccessController } from "../controllers/spotlightReviewAccess.controller";
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
@@ -293,6 +293,66 @@ router.get("/users/:userId/profile", async (req, res, next) => {
       }
     });
   } catch (error) { next(error); }
+});
+
+const schoolRequestNotificationSchema = z.object({
+  suggestionId: z.string().uuid(),
+  schoolName: z.string().trim().min(2).max(200),
+  address: z.string().trim().max(300).optional(),
+  phone: z.string().trim().max(40).optional(),
+  schoolEmail: z.string().trim().email().max(255).optional(),
+  website: z.string().trim().url().max(500).optional(),
+  explanation: z.string().trim().max(2000).optional(),
+  requesterName: z.string().trim().max(200).optional(),
+  requesterEmail: z.string().trim().email().max(255).optional(),
+  requesterSubject: z.string().trim().min(1).max(255),
+  submittedAt: z.string().datetime()
+}).strict();
+
+// School request notifications are sent only by trusted MAX ecosystem services.
+// Recipients are controlled by MAX Auth environment configuration, never by the caller.
+router.post("/school-requests/notify", authenticateMaxServiceToken, async (req, res, next) => {
+  const parsed = schoolRequestNotificationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_SCHOOL_REQUEST_NOTIFICATION", message: "A valid school request notification payload is required." } });
+  }
+  if (env.MAIL_PROVIDER !== "resend" || !env.RESEND_API_KEY) {
+    return res.status(503).json({ success: false, error: { code: "EMAIL_DELIVERY_NOT_CONFIGURED", message: "MAX Auth email delivery is not configured. Configure MAIL_PROVIDER=resend and RESEND_API_KEY." } });
+  }
+  if (env.SCHOOL_REQUEST_NOTIFY_EMAILS.length === 0) {
+    return res.status(503).json({ success: false, error: { code: "SCHOOL_REQUEST_RECIPIENTS_NOT_CONFIGURED", message: "No school request notification recipients are configured." } });
+  }
+
+  const data = parsed.data;
+  const rows: Array<[string, string]> = [
+    ["School", data.schoolName],
+    ["Address", data.address || "Not provided"],
+    ["Phone", data.phone || "Not provided"],
+    ["School email", data.schoolEmail || "Not provided"],
+    ["Website", data.website || "Not provided"],
+    ["Additional information", data.explanation || "None"],
+    ["Requester name", data.requesterName || "Not provided"],
+    ["Requester email", data.requesterEmail || "Not provided"],
+    ["MAX subject ID", data.requesterSubject],
+    ["Suggestion ID", data.suggestionId],
+    ["Submitted", data.submittedAt]
+  ];
+  const textBody = ["A student submitted a request to add a school to MAX AI for Schools.", "", ...rows.map(([label, value]) => label + ": " + value)].join("\n");
+  const htmlBody = `<h2>New MAX AI for Schools request</h2><p>This is a request for review. The school has not been registered automatically.</p><table>` +
+    rows.map(([label, value]) => `<tr><th align="left" style="padding:6px 12px 6px 0">${escapeEmailHtml(label)}</th><td style="padding:6px 0">${escapeEmailHtml(value)}</td></tr>`).join("") +
+    `</table>`;
+
+  try {
+    await mailService.send({
+      to: env.SCHOOL_REQUEST_NOTIFY_EMAILS,
+      subject: "New MAX AI for Schools request: " + data.schoolName,
+      text: textBody,
+      html: htmlBody
+    });
+    return ok(res, { sent: true, recipientCount: env.SCHOOL_REQUEST_NOTIFY_EMAILS.length });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.post("/users/:userId/email/send", async (req, res, next) => {
