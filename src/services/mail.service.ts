@@ -1,6 +1,12 @@
 import { logger } from "../utils/logger";
 import { env } from "../config/env";
 
+export function escapeEmailHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character] ?? character);
+}
+
 interface MailPayload { to: string; subject: string; text: string; html?: string; }
 
 export const mailService = {
