@@ -340,10 +340,10 @@ router.post("/school-requests/notify", authenticateMaxServiceToken, async (req, 
     ["Suggestion ID", data.suggestionId],
     ["Submitted", data.submittedAt]
   ];
-  const textBody = ["A student submitted a request to add a school to MAX AI for Schools.", "", ...rows.map(([label, value]) => label + ": " + value)].join("\\n");
-  const htmlBody = "<h2>New MAX AI for Schools request</h2><p>This is a request for review. The school has not been registered automatically.</p><table>" +
-    rows.map(([label, value]) => "<tr><th align=\\"left\\" style=\\"padding:6px 12px 6px 0\\">" + escapeHtml(label) + "</th><td style=\\"padding:6px 0\\">" + escapeHtml(value) + "</td></tr>").join("") +
-    "</table>";
+  const textBody = ["A student submitted a request to add a school to MAX AI for Schools.", "", ...rows.map(([label, value]) => label + ": " + value)].join("\n");
+  const htmlBody = `<h2>New MAX AI for Schools request</h2><p>This is a request for review. The school has not been registered automatically.</p><table>` +
+    rows.map(([label, value]) => `<tr><th align="left" style="padding:6px 12px 6px 0">${escapeHtml(label)}</th><td style="padding:6px 0">${escapeHtml(value)}</td></tr>`).join("") +
+    `</table>`;
 
   try {
     await Promise.all(env.SCHOOL_REQUEST_NOTIFY_EMAILS.map(to => mailService.send({
