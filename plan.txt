@@ -638,3 +638,13 @@ Next Priority 1 tasks after PR #162 validation: complete cancellation/timeout te
 
 - Review readiness: backend PR #162 and Chat PR #161 have passed their respective CI workflows and were marked Ready for review, not merged. PR #161 is mergeable and depends on backend PR #162 being merged/deployed. PR #162's current mergeability is still reported false by GitHub, so investigate that state before attempting a merge.
 - Generic execution contract spec is in draft PR #163; implementation of the generic execution queue and Node.js/TypeScript adapter remains the next substantive Priority 1 engineering task.
+
+
+## MAX Auth — School request notification integration
+- Branch: `feat/school-request-mail-service`.
+- Added a trusted service-only `POST /api/v1/internal/school-requests/notify` endpoint, authenticated with the existing `X-MAX-Auth-Service-Token` mechanism.
+- Uses the existing MAX Auth mail service and Resend configuration; no duplicate email provider implementation in MAX Backend.
+- Recipient allowlist is controlled by `SCHOOL_REQUEST_NOTIFY_EMAILS` in MAX Auth (defaults to the three owner-specified addresses); callers cannot override recipients.
+- Notification includes school details, requester display name/email/MAX subject, submission date and request ID. User-controlled HTML values are escaped.
+- Required MAX Auth environment: `MAIL_PROVIDER=resend`, `RESEND_API_KEY`, `MAIL_FROM`, `SCHOOL_REQUEST_NOTIFY_EMAILS`, and the existing `MAX_AUTH_SERVICE_TOKEN`.
+- Code changes are isolated and not merged/deployed. CI pending.
