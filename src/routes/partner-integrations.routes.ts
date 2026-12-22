@@ -18,7 +18,7 @@ const applySchema = z.object({ body: z.object({
 }) });
 const reviewSchema = z.object({ params: z.object({ applicationId: z.string().uuid() }), body: z.object({
   decision: z.enum(["APPROVE", "REJECT", "SUSPEND"]),
-  approvedScopes: z.array(z.string().min(1).max(80)).max(7).default([]),
+  approvedScopes: z.array(z.string().min(1).max(80)).max(10).default([]),
   reviewNote: z.string().trim().max(1000).optional()
 }) });
 
