@@ -50,6 +50,9 @@ const OAUTH_SCOPE_LABELS: Record<string, string> = {
   "hosting.config.write": "Change server configuration after confirmation",
   "hosting.server.control": "Start, stop or restart your linked servers after confirmation",
   "hosting.knowledge.write": "Share this provider's documentation with MAX for its private integration knowledge base",
+  "partner.services.read": "Allow MAX to discover the services this partner makes available",
+  "partner.accounts.provision": "Allow MAX to create and link an account with this partner using only the profile details you approve",
+  "partner.actions.execute": "Allow MAX to perform supported actions on your linked account after confirmation",
   offline_access: "Keep access available when you are not actively using the app",
 };
 
