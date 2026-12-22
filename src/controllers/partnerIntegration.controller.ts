@@ -13,7 +13,10 @@ const ALLOWED_SCOPES = new Set([
   "hosting.plugins.install",
   "hosting.config.write",
   "hosting.server.control",
-  "hosting.knowledge.write"
+  "hosting.knowledge.write",
+  "partner.services.read",
+  "partner.accounts.provision",
+  "partner.actions.execute"
 ]);
 
 function digest(value: string) {
