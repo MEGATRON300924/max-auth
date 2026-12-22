@@ -14,7 +14,7 @@ const applySchema = z.object({ body: z.object({
   callbackUrl: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "HTTPS is required"),
   connectorBaseUrl: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "HTTPS is required"),
   description: z.string().trim().min(20).max(2000),
-  requestedScopes: z.array(z.string().min(1).max(80)).min(1).max(7)
+  requestedScopes: z.array(z.string().min(1).max(80)).min(1).max(10)
 }) });
 const reviewSchema = z.object({ params: z.object({ applicationId: z.string().uuid() }), body: z.object({
   decision: z.enum(["APPROVE", "REJECT", "SUSPEND"]),
