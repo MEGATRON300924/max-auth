@@ -587,4 +587,131 @@ router.get("/users/:userId/subscription-entitlements", async (req, res, next) =>
   } catch (error) { next(error); }
 });
 
+
+const maxConnectProvisionSchema = z.object({
+  applicationId: z.string().uuid(),
+  conversationId: z.string().trim().min(1).max(180),
+  confirmed: z.literal(true),
+  displayName: z.string().trim().min(1).max(120).optional()
+}).strict();
+
+router.get("/users/:userId/partner-services", async (req, res, next) => {
+  try {
+    const query = String(req.query.q || "").trim().slice(0, 100);
+    const applications = await prisma.partnerIntegrationApplication.findMany({
+      where: {
+        status: "APPROVED",
+        approvedScopes: { has: "partner.accounts.provision" },
+        business: { status: "ACTIVE", verificationStatus: "VERIFIED" },
+        ...(query ? { OR: [
+          { integrationName: { contains: query, mode: "insensitive" } },
+          { description: { contains: query, mode: "insensitive" } },
+          { business: { displayName: { contains: query, mode: "insensitive" } } }
+        ] } : {})
+      },
+      select: {
+        id: true, integrationName: true, websiteUrl: true, description: true,
+        connectorBaseUrl: true, approvedScopes: true,
+        business: { select: { businessId: true, displayName: true } }
+      },
+      orderBy: { integrationName: "asc" },
+      take: 30
+    });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { services: applications.map((app) => ({
+      applicationId: app.id, name: app.integrationName, websiteUrl: app.websiteUrl,
+      description: app.description, connectorBaseUrl: app.connectorBaseUrl,
+      approvedScopes: app.approvedScopes,
+      business: { id: app.business.businessId, name: app.business.displayName }
+    })) });
+  } catch (error) { next(error); }
+});
+
+router.post("/users/:userId/partner-provision-token", async (req, res, next) => {
+  try {
+    const parsed = maxConnectProvisionSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, error: { code: "INVALID_PROVISION_REQUEST", message: "A confirmed MAX Connect provisioning request is required." } });
+    const data = parsed.data;
+    const [application, user] = await Promise.all([
+      prisma.partnerIntegrationApplication.findUnique({
+        where: { id: data.applicationId },
+        include: { business: { select: { businessId: true, status: true, verificationStatus: true } } }
+      }),
+      prisma.user.findUnique({ where: { id: req.params.userId }, select: { id: true, status: true } })
+    ]);
+    if (!user || user.status !== "ACTIVE") return res.status(404).json({ success: false, error: { code: "MAX_USER_NOT_FOUND", message: "The MAX account is unavailable." } });
+    if (!application || application.status !== "APPROVED" || application.business.status !== "ACTIVE" ||
+        application.business.verificationStatus !== "VERIFIED" || !application.connectorBaseUrl?.startsWith("https://") ||
+        !application.approvedScopes.includes("partner.accounts.provision")) {
+      return res.status(403).json({ success: false, error: { code: "MAX_CONNECT_PARTNER_INACTIVE", message: "This partner is not approved for MAX Connect account provisioning." } });
+    }
+    if (!env.OIDC_PRIVATE_KEY || !env.OIDC_ISSUER) return res.status(503).json({ success: false, error: { code: "MAX_CONNECT_SIGNING_NOT_CONFIGURED", message: "MAX Connect signing is not configured." } });
+    const token = jwt.sign({
+      sub: user.id,
+      purpose: "max_connect_account_provision",
+      partner_application_id: application.id,
+      business_id: application.business.businessId,
+      scope: "partner.accounts.provision",
+      conversation_id: data.conversationId,
+      display_name: data.displayName,
+      jti: crypto.randomUUID()
+    }, env.OIDC_PRIVATE_KEY.replace(/\\n/g, "\n"), {
+      algorithm: "RS256", issuer: env.OIDC_ISSUER,
+      audience: application.business.businessId, keyid: env.OIDC_KEY_ID, expiresIn: 60
+    });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { connectorBaseUrl: application.connectorBaseUrl, token, expiresIn: 60, audience: application.business.businessId });
+  } catch (error) { next(error); }
+});
+
+router.post("/users/:userId/partner-account-links", async (req, res, next) => {
+  try {
+    const schema = z.object({
+      applicationId: z.string().uuid(),
+      partnerCustomerId: z.string().trim().min(1).max(180),
+      externalAccountId: z.string().trim().min(1).max(180).optional(),
+      confirmed: z.literal(true)
+    }).strict();
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, error: { code: "INVALID_PARTNER_ACCOUNT_LINK", message: "A confirmed partner account link is required." } });
+    const data = parsed.data;
+    const [application, user] = await Promise.all([
+      prisma.partnerIntegrationApplication.findUnique({
+        where: { id: data.applicationId },
+        include: { business: { select: { status: true, verificationStatus: true } } }
+      }),
+      prisma.user.findUnique({ where: { id: req.params.userId }, select: { id: true, status: true } })
+    ]);
+    if (!user || user.status !== "ACTIVE") return res.status(404).json({ success: false, error: { code: "MAX_USER_NOT_FOUND", message: "The MAX account is unavailable." } });
+    if (!application || application.status !== "APPROVED" || application.business.status !== "ACTIVE" ||
+        application.business.verificationStatus !== "VERIFIED" || !application.approvedScopes.includes("partner.accounts.provision")) {
+      return res.status(403).json({ success: false, error: { code: "MAX_CONNECT_PARTNER_INACTIVE", message: "This partner is not approved for MAX Connect account provisioning." } });
+    }
+    const existing = await prisma.partnerAccountLink.findUnique({
+      where: { applicationId_partnerCustomerId: { applicationId: application.id, partnerCustomerId: data.partnerCustomerId } }
+    });
+    if (existing && !existing.revokedAt && existing.userId !== user.id) {
+      return res.status(409).json({ success: false, error: { code: "PARTNER_ACCOUNT_ALREADY_LINKED", message: "This partner account is already linked to another MAX account." } });
+    }
+    const link = await prisma.partnerAccountLink.upsert({
+      where: { applicationId_partnerCustomerId: { applicationId: application.id, partnerCustomerId: data.partnerCustomerId } },
+      create: {
+        applicationId: application.id, userId: user.id, partnerCustomerId: data.partnerCustomerId,
+        externalAccountId: data.externalAccountId || null,
+        consentedScopes: ["partner.accounts.provision"], consentedAt: new Date()
+      },
+      update: {
+        userId: user.id, externalAccountId: data.externalAccountId || null,
+        consentedScopes: ["partner.accounts.provision"], consentedAt: new Date(), revokedAt: null
+      }
+    });
+    await prisma.auditLog.create({ data: { userId: user.id, action: "ADMIN_ACTION", metadata: {
+      action: "MAX_CONNECT_ACCOUNT_PROVISIONED", applicationId: application.id,
+      partnerCustomerId: link.partnerCustomerId, linkId: link.id
+    } } });
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { link: { id: link.id, partnerCustomerId: link.partnerCustomerId, externalAccountId: link.externalAccountId, linked: true } }, 201);
+  } catch (error) { next(error); }
+});
+
 export default router;
