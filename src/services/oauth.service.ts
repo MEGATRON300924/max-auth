@@ -9,7 +9,7 @@ import jwt from "jsonwebtoken";
 import { createHmac, timingSafeEqual, randomUUID } from "crypto";
 import { calculateIdleExpiry, wasRotatedRecently } from "../security/sessionPolicy";
 
-export const MAX_OAUTH_SCOPES = ["openid", "profile", "email", "offline_access", "profile:read", "profile:write", "email:read", "account:read", "identity:read", "memory:read", "memory:write", "connected-apps:read", "home:devices:read", "home:devices:control", "developer:manage", "business:read", "business:manage", "business:members:read", "business:members:manage", "business:apps:manage", "hosting.servers.read", "hosting.console.read", "hosting.files.read", "hosting.plugins.install", "hosting.config.write", "hosting.server.control", "hosting.knowledge.write"];
+export const MAX_OAUTH_SCOPES = ["openid", "profile", "email", "offline_access", "profile:read", "profile:write", "email:read", "account:read", "identity:read", "memory:read", "memory:write", "connected-apps:read", "home:devices:read", "home:devices:control", "developer:manage", "business:read", "business:manage", "business:members:read", "business:members:manage", "business:apps:manage", "hosting.servers.read", "hosting.console.read", "hosting.files.read", "hosting.plugins.install", "hosting.config.write", "hosting.server.control", "hosting.knowledge.write", "partner.services.read", "partner.accounts.provision", "partner.actions.execute"];
 const DEFAULT_SCOPES = ["openid", "profile", "email"];
 const expiry = (minutes: number) => new Date(Date.now() + minutes * 60 * 1000);
 const days = (value: number) => new Date(Date.now() + value * 24 * 60 * 60 * 1000);
@@ -17,16 +17,16 @@ const DEVELOPER_MANAGEMENT_SCOPE = "developer:manage";
 const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
 function isDeveloperPortalClient(clientId: string) { return new Set(["max_client_llITDlGy6a2tSJBX", "max_client_developers_platform_v1", "max_client_Rjxv2tyTV7Luek00", ...env.MAX_DEVELOPERS_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean)]).has(clientId); }
 const DEVELOPER_PORTAL_ALLOWED_SCOPES = new Set(["openid", "profile", "email", "offline_access", DEVELOPER_MANAGEMENT_SCOPE]);
-const PARTNER_HOSTING_SCOPES = new Set(["hosting.servers.read", "hosting.console.read", "hosting.files.read", "hosting.plugins.install", "hosting.config.write", "hosting.server.control", "hosting.knowledge.write"]);
+const PARTNER_INTEGRATION_SCOPES = new Set(["hosting.servers.read", "hosting.console.read", "hosting.files.read", "hosting.plugins.install", "hosting.config.write", "hosting.server.control", "hosting.knowledge.write", "partner.services.read", "partner.accounts.provision", "partner.actions.execute"]);
 async function assertPartnerHostingScopesAllowed(client: { id: string }, scopes: string[]) {
-  const requested = scopes.filter((scope) => PARTNER_HOSTING_SCOPES.has(scope));
+  const requested = scopes.filter((scope) => PARTNER_INTEGRATION_SCOPES.has(scope));
   if (!requested.length) return;
   const application = await prisma.partnerIntegrationApplication.findUnique({
     where: { oauthClientId: client.id },
     select: { status: true, approvedScopes: true }
   });
   if (!application || application.status !== "APPROVED" || requested.some((scope) => !application.approvedScopes.includes(scope))) {
-    throw AppError.badRequest("Hosting permissions are available only to an approved MAX partner and only for scopes granted by MAX", "INVALID_SCOPE", { notAllowedScopes: requested });
+    throw AppError.badRequest("Partner integration permissions are available only to an approved MAX partner and only for scopes granted by MAX", "INVALID_SCOPE", { notAllowedScopes: requested });
   }
 }
 function assertDeveloperScopeAllowed(clientId: string, scopes: string[]) { const officialClient = isDeveloperPortalClient(clientId); if (scopes.includes(DEVELOPER_MANAGEMENT_SCOPE) && !officialClient) throw AppError.badRequest("Developer management permission is reserved for the official MAX for Developers application", "INVALID_SCOPE", { notAllowedScopes: [DEVELOPER_MANAGEMENT_SCOPE] }); if (officialClient) { const unnecessaryScopes = scopes.filter((scope) => !DEVELOPER_PORTAL_ALLOWED_SCOPES.has(scope)); if (unnecessaryScopes.length) throw AppError.badRequest("MAX for Developers can request only the permissions it needs", "INVALID_SCOPE", { notAllowedScopes: unnecessaryScopes }); } }
