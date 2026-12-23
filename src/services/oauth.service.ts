@@ -40,6 +40,7 @@ type OAuthIntrospectionResult =
       scopes: string[];
       exp: number;
       business_id?: string;
+      business_record_id?: string;
       business_name?: string;
       business_role?: string;
     };
@@ -243,5 +244,5 @@ export const oauthService = {
       const idleExpiresAt = calculateIdleExpiry(now, refreshTokens[0].absoluteExpiresAt, env.SESSION_IDLE_TIMEOUT_DAYS);
       await prisma.oAuthRefreshToken.updateMany({ where: { familyId: record.refreshFamilyId, revokedAt: null, expiresAt: { gt: now }, idleExpiresAt: { gt: now }, absoluteExpiresAt: { gt: now } }, data: { lastUsedAt: now, idleExpiresAt } });
     }
-    return { active: true, client_id: record.client.clientId, user: record.user, scopes: record.scopes, ...(record.businessContext ? { business_id: record.businessContext.businessId, business_name: record.businessContext.displayName, business_role: businessRole } : {}), exp: Math.floor(record.expiresAt.getTime() / 1000) }; },
+    return { active: true, client_id: record.client.clientId, user: record.user, scopes: record.scopes, ...(record.businessContext ? { business_id: record.businessContext.businessId, business_record_id: record.businessContext.id, business_name: record.businessContext.displayName, business_role: businessRole } : {}), exp: Math.floor(record.expiresAt.getTime() / 1000) }; },
 };
