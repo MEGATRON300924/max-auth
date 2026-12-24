@@ -5,7 +5,7 @@ export type IntegrationStatus = "AVAILABLE" | "COMING_SOON" | "IN_DEVELOPMENT";
 export interface IntegrationDefinition {
   id: string;
   name: string;
-  category: "productivity" | "media" | "developer" | "education" | "ecosystem";
+  category: "productivity" | "media" | "social" | "developer" | "education" | "ecosystem";
   provider: string;
   status: IntegrationStatus;
   description: string;
@@ -149,6 +149,24 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
     status: "COMING_SOON", description: "Access supported Moodle learning resources and activities.",
     planAccess: { STUDENT: "FULL", ONE: "FULL" }, organisationManaged: true,
     features: [read("moodle.read", "Read learning resources"), write("moodle.submit", "Submit supported activities")]
+  },
+  {
+    id: "x", name: "X", category: "social", provider: "X",
+    status: "AVAILABLE", description: "Read supported public X account information.",
+    planAccess: {},
+    features: [read("x.read", "Read supported account and post information")]
+  },
+  {
+    id: "instagram", name: "Instagram", category: "social", provider: "INSTAGRAM",
+    status: "AVAILABLE", description: "Read supported Instagram account information.",
+    planAccess: {},
+    features: [read("instagram.read", "Read supported account information")]
+  },
+  {
+    id: "tiktok", name: "TikTok", category: "social", provider: "TIKTOK",
+    status: "AVAILABLE", description: "Read supported TikTok account and video information.",
+    planAccess: {},
+    features: [read("tiktok.read", "Read supported account and video information")]
   },
   {
     id: "max_home", name: "MAX Home", category: "ecosystem", provider: "MAX",
