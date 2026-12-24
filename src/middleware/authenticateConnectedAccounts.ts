@@ -76,7 +76,7 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
     }
 
     const isConnectionStart = req.method === "GET" && /\/connect$/.test(req.path);
-    const isMutation = req.method !== "GET" && req.method !== "HEAD";
+    const isMutation = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
     if ((isConnectionStart || isMutation) && !oauth.scopes.includes(WRITE_SCOPE)) {
       return next(AppError.forbidden("Managing connected services requires the connected-apps:write permission. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
     }
