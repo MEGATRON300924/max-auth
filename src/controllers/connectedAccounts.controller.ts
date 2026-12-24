@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { connectedAccountsService } from "../services/connectedAccounts.service";
+import { integrationEntitlementService } from "../services/integrationEntitlement.service";
+import { buildGoogleScopes } from "../services/googleScopes.service";
 import { getRequestContext } from "../utils/requestContext";
 import { ok } from "../utils/response";
 import { env } from "../config/env";
@@ -82,7 +84,9 @@ export const connectedAccountsController = {
   async googleCalendarConnect(req: Request, res: Response, next: NextFunction) {
     try {
       const binding = createOAuthBrowserBinding();
-      const authorizationUrl = await connectedAccountsService.createGoogleCalendarAuthorizationUrl(req.user!.sub, binding.hash);
+      const entitlements = await integrationEntitlementService.resolve(req.user!.sub);
+      const scopes = buildGoogleScopes(entitlements.integrations);
+      const authorizationUrl = await connectedAccountsService.createGoogleCalendarAuthorizationUrl(req.user!.sub, binding.hash, scopes);
       const state = new URL(authorizationUrl).searchParams.get("state");
       if (!state) throw new Error("OAuth provider URL did not contain state");
       setOAuthBrowserBindingCookie(res, state, binding.value);
