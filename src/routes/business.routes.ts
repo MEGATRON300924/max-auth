@@ -44,6 +44,9 @@ const logoSchema = z.object({ body: z.object({ contentType: z.string().min(1).ma
 // Organisation logos are public brand assets; uploads/removals remain owner/admin-only.
 router.get("/:businessId/logo", businessController.publicLogo);
 
+// Published business profiles are readable without an account.
+router.get("/public/:handle", businessController.publicProfile);
+
 // Email verification is token-based and can be completed before signing in.
 router.post("/:businessId/verify-email", sensitiveActionRateLimiter, validate(verifySchema), businessController.verifyEmail);
 
