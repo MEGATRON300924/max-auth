@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import path from "path";
 import { assertOidcKeyPairMatches } from "../security/oidcKeyPair";
+import { resolveCookieDomain } from "../security/cookieDomain";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 function required(name: string, fallback?: string): string { const value = process.env[name] ?? fallback; if (value === undefined || value.trim() === "") throw new Error(`Missing required environment variable: ${name}`); return value; }
@@ -10,9 +11,8 @@ const isProduction = (process.env.NODE_ENV ?? "development") === "production";
 const appUrl = process.env.APP_URL ?? (isProduction ? "https://auth.max-ai.name.ng" : "http://localhost:4000");
 const isHttpsApp = appUrl.startsWith("https://");
 const isLocalApp = /https?:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(appUrl);
-const defaultCookieDomain = isLocalApp ? "localhost" : "max-ai.name.ng";
 const configuredCookieDomain = process.env.COOKIE_DOMAIN?.trim();
-const cookieDomain = configuredCookieDomain && !(configuredCookieDomain === "localhost" && !isLocalApp) ? configuredCookieDomain : defaultCookieDomain;
+const cookieDomain = resolveCookieDomain(configuredCookieDomain, isLocalApp, isProduction);
 
 export const env = {
   NODE_ENV: optional("NODE_ENV", "development"), PORT: parseInt(optional("PORT", "4000"), 10), APP_NAME: optional("APP_NAME", "MAX Auth"), APP_URL: appUrl, FRONTEND_URL: optional("FRONTEND_URL", isProduction ? "https://myaccount.max-ai.name.ng" : "http://localhost:3000"),
