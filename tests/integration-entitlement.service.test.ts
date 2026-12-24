@@ -97,6 +97,42 @@ describe("connected account route entitlement mapping", () => {
     expect(getIntegrationRuleForRequest(path, method)).toEqual({ integrationId, permission });
   });
 
+
+  it.each([
+    ["/google/calendar", "GET"],
+    ["/google/calendar/connect", "GET"],
+    ["/google/calendar/events", "GET"],
+    ["/google/calendar/events/event-1", "DELETE"],
+    ["/google/drive/files", "GET"],
+    ["/google/drive/files/file-1", "PATCH"],
+    ["/google/docs/document-1", "GET"],
+    ["/google/docs/document-1/batchUpdate", "POST"],
+    ["/google/sheets/sheet-1", "GET"],
+    ["/google/sheets/sheet-1/values", "PUT"],
+    ["/google/slides/presentation-1", "GET"],
+    ["/google/slides/presentation-1/batchUpdate", "POST"],
+    ["/google/gmail/messages", "GET"],
+    ["/google/gmail/messages/message-1/modify", "POST"],
+    ["/google/youtube/search", "GET"],
+    ["/google/youtube-music/connect", "GET"],
+    ["/youtube-music/search", "GET"],
+    ["/spotify/connect", "GET"],
+    ["/spotify/refresh", "POST"],
+    ["/discord/connect", "GET"],
+    ["/github/repos", "GET"],
+    ["/x/posts", "GET"],
+    ["/instagram/me", "GET"],
+    ["/tiktok/videos", "GET"],
+    ["/tiktok/refresh", "POST"],
+    ["/microsoft/connect", "GET"],
+    ["/microsoft/calendar/events", "GET"],
+    ["/microsoft/drive/files", "GET"],
+    ["/microsoft/todo/tasks", "GET"],
+    ["/microsoft/mail/send", "POST"]
+  ])("covers protected provider route %s %s", (path, method) => {
+    expect(getIntegrationRuleForRequest(path, method)).not.toBeNull();
+  });
+
   it.each([
     ["/", "GET"],
     ["/identity", "GET"],
