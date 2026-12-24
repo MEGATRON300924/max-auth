@@ -103,6 +103,20 @@ describe("authenticateConnectedAccounts", () => {
     expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 403, code: "INSUFFICIENT_SCOPE" });
   });
 
+  it("does not treat profile:write as connected-account write permission", async () => {
+    introspectMock.mockResolvedValue({ ...activeChatToken, scopes: ["connected-apps:read", "profile:write"] });
+    const next = jest.fn();
+    await authenticateConnectedAccounts(request("opaque-token", "GET", "/github/connect"), response(), next);
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 403, code: "INSUFFICIENT_SCOPE" });
+  });
+
+  it("does not require connected-apps:write for OPTIONS preflight", async () => {
+    introspectMock.mockResolvedValue({ ...activeChatToken, scopes: ["connected-apps:read"] });
+    const next = jest.fn();
+    await authenticateConnectedAccounts(request("opaque-token", "OPTIONS", "/github/connect"), response(), next);
+    expect(next).toHaveBeenCalledWith();
+  });
+
   it("rejects inactive or expired opaque OAuth tokens", async () => {
     introspectMock.mockResolvedValue({ active: false });
     const next = jest.fn();
