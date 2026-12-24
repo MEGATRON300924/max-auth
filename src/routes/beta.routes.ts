@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
-import { authenticate } from "../middleware/authenticate";
+import { authenticateBeta } from "../middleware/authenticateBeta";
 import { validate } from "../middleware/validate";
 import { betaController } from "../controllers/beta.controller";
 
 const router = Router();
-router.use(authenticate);
+router.use(authenticateBeta);
 
 const productOptions = [
   "MAX AI", "MAX Home", "MAX Music", "MAX Browser", "MAX TV", "MAX Cloud",

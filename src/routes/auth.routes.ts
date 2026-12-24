@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authController } from "../controllers/auth.controller";
 import { authenticate } from "../middleware/authenticate";
+import { authenticateProfile } from "../middleware/authenticateProfile";
 import { validate } from "../middleware/validate";
 import { doubleCsrfProtection } from "../middleware/csrf";
 import { loginRateLimiter, registerRateLimiter, sensitiveActionRateLimiter, oauthRateLimiter, refreshRateLimiter } from "../middleware/rateLimiter";
@@ -22,10 +23,10 @@ router.post("/logout", doubleCsrfProtection, authController.logout);
 // every page reload.
 router.post("/refresh", requireAllowedRefreshOrigin, refreshRateLimiter, authController.refresh);
 router.get("/me", authenticate, authController.me);
-router.post("/email/send-verification", authenticate, sensitiveActionRateLimiter, authController.sendVerificationEmail);
+router.post("/email/send-verification", authenticateProfile, sensitiveActionRateLimiter, authController.sendVerificationEmail);
 router.post("/email/verify", validate(verifyEmailSchema), authController.verifyEmail);
 router.post("/password/forgot", sensitiveActionRateLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
 router.post("/password/reset", sensitiveActionRateLimiter, validate(resetPasswordSchema), authController.resetPassword);
-router.post("/password/change", authenticate, validate(changePasswordSchema), authController.changePassword);
-router.delete("/account", authenticate, validate(deleteAccountSchema), authController.deleteAccount);
+router.post("/password/change", authenticateProfile, validate(changePasswordSchema), authController.changePassword);
+router.delete("/account", authenticateProfile, validate(deleteAccountSchema), authController.deleteAccount);
 export default router;
