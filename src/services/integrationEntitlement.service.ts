@@ -1,6 +1,7 @@
 import { resolveSubscriptionEntitlement } from "./subscriptionEntitlement.service";
 import { maxCodeUsageService } from "./maxCodeUsage.service";
-import { INTEGRATION_CATALOG, IntegrationAccessLevel, IntegrationDefinition, IntegrationPlanCode, getIntegrationDefinition } from "../config/integrationCatalog";
+import { INTEGRATION_CATALOG, getIntegrationDefinition } from "../config/integrationCatalog";
+import type { IntegrationAccessLevel, IntegrationDefinition, IntegrationPlanCode } from "../config/integrationCatalog";
 import { AppError } from "../utils/AppError";
 
 export type IntegrationPermission = "READ" | "WRITE" | "EXECUTE";
