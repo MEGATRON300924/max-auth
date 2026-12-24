@@ -122,24 +122,59 @@ export const userService = {
       connectedServices?: string[];
     }
   ) {
+    // Interest-profile consent is controlled only by the dedicated,
+    // audited consent endpoint. A general preferences update must never
+    // grant, revoke, or accidentally erase that consent.
+    const existing = await prisma.aIProfile.findUnique({
+      where: { userId },
+      select: { preferences: true }
+    });
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      value !== null && typeof value === "object" && !Array.isArray(value);
+    const deepMerge = (base: Record<string, unknown>, incoming: Record<string, unknown>): Record<string, unknown> => {
+      const merged: Record<string, unknown> = { ...base };
+      for (const [key, value] of Object.entries(incoming)) {
+        merged[key] = isRecord(value) && isRecord(base[key])
+          ? deepMerge(base[key] as Record<string, unknown>, value)
+          : value;
+      }
+      return merged;
+    };
+    let preferences: Record<string, unknown> | undefined;
+    if (data.preferences !== undefined) {
+      const existingPreferences = isRecord(existing?.preferences) ? existing.preferences : {};
+      const incomingPreferences = isRecord(data.preferences) ? data.preferences : {};
+      preferences = deepMerge(existingPreferences, incomingPreferences);
+      const existingPersonalization = isRecord(existingPreferences.personalization)
+        ? existingPreferences.personalization
+        : {};
+      const mergedPersonalization = isRecord(preferences.personalization)
+        ? { ...preferences.personalization }
+        : {};
+      if (Object.prototype.hasOwnProperty.call(existingPersonalization, "interestProfile")) {
+        mergedPersonalization.interestProfile = existingPersonalization.interestProfile;
+      } else {
+        // Do not allow the general AI profile endpoint to forge consent.
+        delete mergedPersonalization.interestProfile;
+      }
+      if (Object.keys(mergedPersonalization).length) preferences.personalization = mergedPersonalization;
+      else delete preferences.personalization;
+    }
+
     return prisma.aIProfile.upsert({
       where: { userId },
-
       create: {
         userId,
         interests: data.interests as Prisma.InputJsonValue | undefined,
-        preferences: data.preferences as Prisma.InputJsonValue | undefined,
+        preferences: preferences as Prisma.InputJsonValue | undefined,
         languages: data.languages as Prisma.InputJsonValue | undefined,
-        connectedServices:
-          data.connectedServices as Prisma.InputJsonValue | undefined,
+        connectedServices: data.connectedServices as Prisma.InputJsonValue | undefined,
       },
-
       update: {
         interests: data.interests as Prisma.InputJsonValue | undefined,
-        preferences: data.preferences as Prisma.InputJsonValue | undefined,
+        preferences: preferences as Prisma.InputJsonValue | undefined,
         languages: data.languages as Prisma.InputJsonValue | undefined,
-        connectedServices:
-          data.connectedServices as Prisma.InputJsonValue | undefined,
+        connectedServices: data.connectedServices as Prisma.InputJsonValue | undefined,
       },
     });
   },
