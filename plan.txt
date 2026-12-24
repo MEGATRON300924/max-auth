@@ -669,3 +669,15 @@ Next Priority 1 tasks after PR #162 validation: complete cancellation/timeout te
 - Set explicit refresh/session policy values to `OAUTH_REFRESH_TOKEN_TTL_DAYS=30`, `SESSION_IDLE_TIMEOUT_DAYS=30`, and `SESSION_ABSOLUTE_TIMEOUT_DAYS=365`. This prevents an inherited one-day environment-group override from silently shortening the browser session.
 - Saved these values without triggering a deployment because the MAX Auth Render service remains suspended by billing. They take effect on the next deploy.
 - The new Prisma migration for `oauth_integration_states.requested_scopes` is also pending deployment and will be applied by the service's normal migration startup path.
+
+
+## 2026-12-24 — Dedicated connected-account write permission
+- Branch: `fix/connected-app-write-scope`.
+- Added `connected-apps:write` as a distinct OAuth permission. `profile:write` remains reserved for the official MAX Chat web client and no longer grants permission to connect, refresh, or unlink provider accounts.
+- Restricted `connected-apps:write` to the official MAX Chat web client and the explicitly configured first-party Android client. Third-party OAuth applications cannot create or request this permission.
+- Connected-account middleware now requires `connected-apps:read` for reads and `connected-apps:write` for connection starts and mutations. OPTIONS preflight is explicitly excluded from mutation checks.
+- Updated OAuth scope descriptions and added regression coverage for the dedicated permission, denial when only `profile:write` is present, and OPTIONS preflight.
+- Added optional `MAX_CHAT_ANDROID_CLIENT_ID` configuration. This value must match the native Android OAuth client ID configured as GitHub Actions variable `MAX_CHAT_ANDROID_CLIENT_ID`; it is not currently present in the MAX Auth Render service environment, so native OAuth connected-account access remains fail-closed until the same client ID is configured there.
+- Pending: configure the exact Android client ID in Render after confirming the GitHub variable/client registration; run TypeScript/Jest tests and verify consent/refresh/unlink against the live MAX Auth service. No PR has been merged or deployed yet.
+
+- Included the Render build fix in this same remediation: `npm run build` now invokes `prisma generate` through the `prebuild` lifecycle before TypeScript compilation. This avoids the previously observed stale Prisma client failure for the new `requestedScopes` schema field and prevents future schema/client drift on Render.

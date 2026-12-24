@@ -36,6 +36,7 @@ const OAUTH_SCOPE_LABELS: Record<string, string> = {
   "memory:read": "Read information you have allowed MAX Memory to share",
   "memory:write": "Save information to your MAX Account Memory",
   "connected-apps:read": "View which apps you have connected to MAX and the permissions granted to them",
+  "connected-apps:write": "Connect, refresh, and disconnect services linked to your MAX Account",
   "home:devices:read": "Share your MAX Home device list and device states with Google",
   "home:devices:control": "Allow Google to control supported devices in your MAX Home",
   "developer:manage": "Manage OAuth applications owned by your MAX Account in MAX for Developers",
