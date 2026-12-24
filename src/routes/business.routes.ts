@@ -33,6 +33,12 @@ const updateSchema = z.object({ body: z.object({
   logoUrl: z.string().url().max(2048).nullable().optional(),
   description: z.string().trim().max(2000).nullable().optional(),
   registrationNumber: z.string().trim().max(120).nullable().optional(),
+  publicProfileEnabled: z.boolean().optional(),
+  publicProfileTagline: z.string().trim().max(180).nullable().optional(),
+  publicProfileMission: z.string().trim().max(1000).nullable().optional(),
+  publicProfileLaunchDate: z.string().date().nullable().optional(),
+  publicProfileServices: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
+  publicProfileSocialLinks: z.record(z.string().url().max(2048)).nullable().optional(),
 }).refine((body) => Object.keys(body).length > 0, "At least one business field is required") });
 const verifySchema = z.object({ body: z.object({ token: z.string().min(32).max(256) }) });
 const inviteSchema = z.object({ body: z.object({ email: z.string().trim().email().max(254), role: z.nativeEnum(BusinessMemberRole).refine((role) => role !== BusinessMemberRole.OWNER, "Ownership must be transferred separately") }) });
