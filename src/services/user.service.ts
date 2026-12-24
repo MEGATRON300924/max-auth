@@ -148,7 +148,7 @@ export const userService = {
       const existingPersonalization = isRecord(existingPreferences.personalization)
         ? existingPreferences.personalization
         : {};
-      const mergedPersonalization = isRecord(preferences.personalization)
+      const mergedPersonalization: Record<string, unknown> = isRecord(preferences.personalization)
         ? { ...preferences.personalization }
         : {};
       if (Object.prototype.hasOwnProperty.call(existingPersonalization, "interestProfile")) {
