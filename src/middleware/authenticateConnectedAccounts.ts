@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { authenticate } from "./authenticate";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
+import { integrationEntitlementService } from "../services/integrationEntitlement.service";
 
 function assertBrowserOrigin(req: Request): AppError | null {
   const origin = req.header("origin") || "";
@@ -45,7 +46,13 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
 
   // First-party MAX Auth session JWTs retain their existing validation,
   // session-revocation checks, and account-status enforcement.
-  if (bearerToken && token.split(".").length === 3) return authenticate(req, res, next);
+  if (bearerToken && token.split(".").length === 3) {
+    return authenticate(req, res, (error) => {
+      if (error) return next(error);
+      res.setHeader("Cache-Control", "no-store");
+      integrationEntitlementService.authorizeRequest(req.user!.sub, req.path, req.method).then(() => next()).catch(next);
+    });
+  }
 
   try {
     const oauth = await oauthService.introspect(token);
@@ -70,7 +77,6 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
       return next(AppError.forbidden("Managing connected services requires the profile:write permission. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
     }
 
-    res.setHeader("Cache-Control", "no-store");
     req.user = {
       sub: oauth.user.id,
       username: oauth.user.username,
@@ -79,7 +85,8 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
       sessionId: "oauth:" + oauth.client_id,
       type: "access"
     };
-    return next();
+    res.setHeader("Cache-Control", "no-store");
+    return integrationEntitlementService.authorizeRequest(req.user.sub, req.path, req.method).then(() => next()).catch(next);
   } catch (error) {
     return next(error);
   }
