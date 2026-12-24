@@ -48,7 +48,7 @@ const activeChatToken = {
     verificationStatus: "VERIFIED",
     status: "ACTIVE",
   },
-  scopes: ["connected-apps:read", "profile:write"],
+  scopes: ["connected-apps:read", "connected-apps:write"],
   exp: Math.floor(Date.now() / 1000) + 600,
 };
 
@@ -96,7 +96,7 @@ describe("authenticateConnectedAccounts", () => {
     expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 403, code: "INSUFFICIENT_SCOPE" });
   });
 
-  it("requires profile:write to start a provider connection", async () => {
+  it("requires connected-apps:write to start a provider connection", async () => {
     introspectMock.mockResolvedValue({ ...activeChatToken, scopes: ["connected-apps:read"] });
     const next = jest.fn();
     await authenticateConnectedAccounts(request("opaque-token", "GET", "/github/connect"), response(), next);
