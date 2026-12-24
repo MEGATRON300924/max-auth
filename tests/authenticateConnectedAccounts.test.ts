@@ -2,17 +2,26 @@ import { Request, Response, NextFunction } from "express";
 import { authenticateConnectedAccounts } from "../src/middleware/authenticateConnectedAccounts";
 import { authenticate } from "../src/middleware/authenticate";
 import { oauthService } from "../src/services/oauth.service";
+import { integrationEntitlementService } from "../src/services/integrationEntitlement.service";
 
 jest.mock("../src/middleware/authenticate", () => ({
-  authenticate: jest.fn((_req: Request, _res: Response, next: NextFunction) => next()),
+  authenticate: jest.fn((req: Request, _res: Response, next: NextFunction) => {
+    (req as any).user = { sub: "native-user" };
+    return next();
+  }),
 }));
 
 jest.mock("../src/services/oauth.service", () => ({
   oauthService: { introspect: jest.fn() },
 }));
 
+jest.mock("../src/services/integrationEntitlement.service", () => ({
+  integrationEntitlementService: { authorizeRequest: jest.fn() },
+}));
+
 const authenticateMock = authenticate as jest.Mock;
 const introspectMock = oauthService.introspect as jest.Mock;
+const authorizeRequestMock = integrationEntitlementService.authorizeRequest as jest.Mock;
 
 function request(token: string, method = "GET", path = "/github/repos") {
   return {
@@ -47,13 +56,16 @@ describe("authenticateConnectedAccounts", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     introspectMock.mockResolvedValue(activeChatToken);
+    authorizeRequestMock.mockResolvedValue(null);
   });
 
   it("keeps first-party session JWTs on the existing session middleware", async () => {
     const req = request("header.payload.signature");
     const next = jest.fn();
     await authenticateConnectedAccounts(req, response(), next);
-    expect(authenticateMock).toHaveBeenCalledWith(req, expect.anything(), next);
+    expect(authenticateMock).toHaveBeenCalledWith(req, expect.anything(), expect.any(Function));
+    expect(authorizeRequestMock).toHaveBeenCalledWith("native-user", "/github/repos", "GET");
+    expect(next).toHaveBeenCalledWith();
     expect(introspectMock).not.toHaveBeenCalled();
   });
 
@@ -66,6 +78,7 @@ describe("authenticateConnectedAccounts", () => {
     expect((req as any).user.sub).toBe("user-123");
     expect((req as any).user.sessionId).toBe("oauth:max_client_OHnbfpb_bEfwe1z9");
     expect((res.setHeader as jest.Mock)).toHaveBeenCalledWith("Cache-Control", "no-store");
+    expect(authorizeRequestMock).toHaveBeenCalledWith("user-123", "/github/repos", "GET");
     expect(next).toHaveBeenCalledWith();
   });
 
