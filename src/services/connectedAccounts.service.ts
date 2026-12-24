@@ -221,11 +221,11 @@ export const connectedAccountsService = {
     return { status: "connected" as const };
   },
 
-  async createGoogleCalendarAuthorizationUrl(userId: string, browserBindingHash: string, scopes: string[] = GOOGLE_SCOPES) {
+  async createGoogleCalendarAuthorizationUrl(userId: string, browserBindingHash: string, scopes: string[]) {
     ensureGoogleConfigured();
     const verifier = randomBase64Url(64);
     const state = randomBase64Url(32);
-    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.GOOGLE, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
+    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.GOOGLE, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), requestedScopes: Array.from(new Set(["openid", "email", "profile", ...scopes])), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
     const params = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI, response_type: "code", access_type: "offline", prompt: "consent", scope: Array.from(new Set(["openid", "email", "profile", ...scopes])).join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
     return GOOGLE_AUTHORIZE_URL + "?" + params.toString();
   },
@@ -234,7 +234,7 @@ export const connectedAccountsService = {
     ensureGoogleConfigured();
     const verifier = randomBase64Url(64);
     const state = "ym_" + randomBase64Url(32);
-    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.YOUTUBE_MUSIC, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
+    await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.YOUTUBE_MUSIC, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), requestedScopes: scopes, expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
     const scopes = ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"];
     const params = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI, response_type: "code", access_type: "offline", prompt: "consent", scope: scopes.join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
     return GOOGLE_AUTHORIZE_URL + "?" + params.toString();
@@ -276,7 +276,7 @@ export const connectedAccountsService = {
           providerAccountId: profile.sub,
           accessTokenEnc: googleEncrypt(token.access_token),
           refreshTokenEnc: token.refresh_token ? googleEncrypt(token.refresh_token) : null,
-          scope: token.scope || GOOGLE_SCOPES.join(" "),
+          scope: token.scope || (oauthState.requestedScopes.length ? oauthState.requestedScopes.join(" ") : GOOGLE_SCOPES.join(" ")),
           tokenExpiresAt: new Date(Date.now() + Number(token.expires_in || 3600) * 1000)
         },
         updateData: {
@@ -300,7 +300,7 @@ export const connectedAccountsService = {
       userId: oauthState.userId,
       provider: ConnectedProvider.YOUTUBE_MUSIC,
       providerAccountId: profile.sub,
-      createData: { userId: oauthState.userId, provider: ConnectedProvider.YOUTUBE_MUSIC, providerAccountId: profile.sub, accessTokenEnc: googleEncrypt(token.access_token), refreshTokenEnc: token.refresh_token ? googleEncrypt(token.refresh_token) : null, scope: token.scope || scopes.join(" "), tokenExpiresAt: new Date(Date.now() + Number(token.expires_in || 3600) * 1000) },
+      createData: { userId: oauthState.userId, provider: ConnectedProvider.YOUTUBE_MUSIC, providerAccountId: profile.sub, accessTokenEnc: googleEncrypt(token.access_token), refreshTokenEnc: token.refresh_token ? googleEncrypt(token.refresh_token) : null, scope: token.scope || (oauthState.requestedScopes.length ? oauthState.requestedScopes.join(" ") : scopes.join(" ")), tokenExpiresAt: new Date(Date.now() + Number(token.expires_in || 3600) * 1000) },
       updateData: { accessTokenEnc: googleEncrypt(token.access_token), refreshTokenEnc: token.refresh_token ? googleEncrypt(token.refresh_token) : existing?.refreshTokenEnc ?? null, scope: token.scope || scopes.join(" "), tokenExpiresAt: new Date(Date.now() + Number(token.expires_in || 3600) * 1000), status: "CONNECTED", statusReason: null, statusUpdatedAt: null },
     });
     await auditService.record("CONNECTED_ACCOUNT_LINKED", { userId: oauthState.userId, ipAddress: req?.ip, userAgent: req?.headers["user-agent"], metadata: { provider: "YOUTUBE_MUSIC", service: "youtube_music" } });
