@@ -129,19 +129,37 @@ export const integrationEntitlementService = {
   },
 
   async authorize(userId: string, integrationId: string, permission: IntegrationPermission) {
-    const resolved = await this.resolve(userId);
-    const integration = resolved.integrations.find((item) => item.id === integrationId);
-    if (!integration) throw AppError.notFound("Unknown integration.", "INTEGRATION_NOT_FOUND");
-    if (integration.requiresOrganisationEntitlement) {
+    const definition = getIntegrationDefinition(integrationId);
+    if (!definition) throw AppError.notFound("Unknown integration.", "INTEGRATION_NOT_FOUND");
+    if (definition.organisationManaged) {
       throw AppError.forbidden("This integration requires an active school or organisation entitlement.", "ORGANISATION_ENTITLEMENT_REQUIRED");
     }
-    if (integration.status !== "AVAILABLE") {
+    if (definition.status !== "AVAILABLE") {
       throw AppError.forbidden("This integration is not operational yet.", "INTEGRATION_NOT_AVAILABLE");
     }
-    if (!integration.permissions.includes(permission)) {
+
+    // Resolve only the entitlement source this connector needs. Ordinary
+    // Google/Microsoft/social requests must not create or update MAX Code
+    // usage-period rows as a side effect of every provider API call.
+    const base = await resolveSubscriptionEntitlement(userId);
+    const planCode = String(base.tier).toUpperCase() as IntegrationPlanCode;
+    let accessLevel: IntegrationAccessLevel = "NONE";
+    let entitlementSource: string | null = null;
+    if (definition.entitlementKey === "MAX_CODE") {
+      const code = await maxCodeUsageService.summary(userId);
+      accessLevel = code.enabled ? "FULL" : "NONE";
+      entitlementSource = code.enabled ? code.source : null;
+    } else if ((["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"] as string[]).includes(planCode)) {
+      accessLevel = definition.planAccess[planCode] || "NONE";
+      entitlementSource = accessLevel === "NONE" ? null : base.source;
+    }
+
+    const permissions = permissionsForLevel[accessLevel].filter((item) =>
+      definition.features.some((feature) => feature.permission === item));
+    if (!permissions.includes(permission)) {
       throw AppError.forbidden("Your current MAX plan does not include this integration action.", "INTEGRATION_PLAN_RESTRICTED");
     }
-    return { allowed: true, integrationId, permission, entitlementSource: integration.entitlementSource };
+    return { allowed: true, integrationId, permission, entitlementSource };
   },
 
   async authorizeRequest(userId: string, path: string, method: string) {
