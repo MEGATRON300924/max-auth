@@ -19,7 +19,7 @@ const MAX_CHAT_ANDROID_CLIENT_ID = env.MAX_CHAT_ANDROID_CLIENT_ID.trim();
 const MAX_CHAT_ALLOWED_CLIENT_IDS = new Set([MAX_CHAT_CLIENT_ID, MAX_CHAT_ANDROID_CLIENT_ID].filter(Boolean));
 function maxChatAllowedScopes(clientId: string) {
   if (clientId === MAX_CHAT_CLIENT_ID) return ["account:read", "profile:write", "memory:read", "memory:write", "connected-apps:read", "connected-apps:write"];
-  if (MAX_CHAT_ANDROID_CLIENT_ID && clientId === MAX_CHAT_ANDROID_CLIENT_ID) return ["account:read", "memory:read", "memory:write", "connected-apps:read", "connected-apps:write"];
+  if (MAX_CHAT_ANDROID_CLIENT_ID && clientId === MAX_CHAT_ANDROID_CLIENT_ID) return ["profile:read", "email:read", "account:read", "identity:read", "memory:read", "memory:write", "connected-apps:read", "connected-apps:write"];
   return [];
 }
 function isDeveloperPortalClient(clientId: string) { return new Set(["max_client_llITDlGy6a2tSJBX", "max_client_developers_platform_v1", "max_client_Rjxv2tyTV7Luek00", ...env.MAX_DEVELOPERS_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean)]).has(clientId); }
