@@ -77,7 +77,6 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
       return next(AppError.forbidden("Managing connected services requires the profile:write permission. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
     }
 
-    res.setHeader("Cache-Control", "no-store");
     req.user = {
       sub: oauth.user.id,
       username: oauth.user.username,
