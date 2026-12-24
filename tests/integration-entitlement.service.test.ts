@@ -69,6 +69,18 @@ describe("central integration entitlement resolution", () => {
       .rejects.toMatchObject({ code: "ORGANISATION_ENTITLEMENT_REQUIRED" });
   });
 
+  it("does not query or write MAX Code usage periods for ordinary integrations", async () => {
+    setEntitlements("FREE");
+    await integrationEntitlementService.authorize("user-free", "google_calendar", "READ");
+    expect(maxCodeSummary).not.toHaveBeenCalled();
+  });
+
+  it("checks MAX Code usage entitlement only for MAX Code connectors", async () => {
+    setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
+    await integrationEntitlementService.authorize("user-one", "github", "EXECUTE");
+    expect(maxCodeSummary).toHaveBeenCalledTimes(1);
+  });
+
   it("does not make a planned connector actionable even when a plan is eligible", async () => {
     setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
     const result = await integrationEntitlementService.resolve("user-one");
