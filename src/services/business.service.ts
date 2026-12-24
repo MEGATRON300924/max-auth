@@ -179,6 +179,34 @@ export const businessService = {
     return safe;
   },
 
+  async getPublicProfileByHandle(handle: string) {
+    const business = await prisma.business.findFirst({
+      where: {
+        handle,
+        status: BusinessStatus.ACTIVE,
+        publicProfileEnabled: true,
+        publicProfilePublishedAt: { not: null },
+      },
+      select: {
+        businessId: true,
+        handle: true,
+        displayName: true,
+        businessType: true,
+        country: true,
+        websiteUrl: true,
+        logoUrl: true,
+        description: true,
+        publicProfileTagline: true,
+        publicProfileMission: true,
+        publicProfileLaunchDate: true,
+        publicProfileServices: true,
+        publicProfileSocialLinks: true,
+        publicProfilePublishedAt: true,
+      },
+    });
+    return business;
+  },
+
   async get(businessId: string, userId: string) {
     const membership = await membershipFor(businessId, userId);
     return { ...this.safeBusiness(membership.business), role: membership.role, membership: { id: membership.id, status: membership.status, isActive: true, joinedAt: membership.createdAt } };
