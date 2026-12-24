@@ -3,6 +3,7 @@ import { authenticate } from "./authenticate";
 import { oauthService } from "../services/oauth.service";
 import { AppError } from "../utils/AppError";
 import { integrationEntitlementService } from "../services/integrationEntitlement.service";
+import { env } from "../config/env";
 
 function assertBrowserOrigin(req: Request): AppError | null {
   const origin = req.header("origin") || "";
@@ -27,9 +28,12 @@ function browserOAuthCookie(req: Request): string {
 // OAuth access tokens issued to MAX Chat are opaque database-backed tokens,
 // not first-party session JWTs. Keep native MAX Auth sessions on the existing
 // JWT path and introspect OAuth tokens before exposing connected-account data.
-const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
+const MAX_CHAT_CLIENT_IDS = new Set([
+  "max_client_OHnbfpb_bEfwe1z9",
+  env.MAX_CHAT_ANDROID_CLIENT_ID.trim()
+].filter(Boolean));
 const READ_SCOPE = "connected-apps:read";
-const WRITE_SCOPE = "profile:write";
+const WRITE_SCOPE = "connected-apps:write";
 
 export async function authenticateConnectedAccounts(req: Request, res: Response, next: NextFunction) {
   const header = req.header("authorization");
@@ -63,7 +67,7 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
     // Connected-account access from the webchat is deliberately limited to
     // the official MAX Chat OAuth client. Other OAuth applications must not
     // inherit the user's linked provider credentials.
-    if (oauth.client_id !== MAX_CHAT_CLIENT_ID) {
+    if (!MAX_CHAT_CLIENT_IDS.has(oauth.client_id)) {
       return next(AppError.forbidden("Connected accounts are only available to the authenticated MAX Chat application.", "CONNECTED_ACCOUNT_CLIENT_FORBIDDEN"));
     }
 
@@ -74,7 +78,7 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
     const isConnectionStart = req.method === "GET" && /\/connect$/.test(req.path);
     const isMutation = req.method !== "GET" && req.method !== "HEAD";
     if ((isConnectionStart || isMutation) && !oauth.scopes.includes(WRITE_SCOPE)) {
-      return next(AppError.forbidden("Managing connected services requires the profile:write permission. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
+      return next(AppError.forbidden("Managing connected services requires the connected-apps:write permission. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
     }
 
     req.user = {
