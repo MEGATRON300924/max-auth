@@ -662,3 +662,10 @@ Next Priority 1 tasks after PR #162 validation: complete cancellation/timeout te
 
 - Added least-privilege Google OAuth scope generation from the resolved integration permissions. Free/BASIC access receives read-only Google scopes; write/send scopes are requested only when the corresponding integration permissions are entitled. Google OAuth no longer asks every account for broad Drive, Docs, Sheets, Gmail and Calendar write access by default.
 - Added explicit catalogue entries for X, Instagram and TikTok to preserve the existing no-personal-plan-access policy rather than letting their routes fail as unknown integrations.
+
+
+## 2026-12-24 — production session policy explicitly set
+- Set the MAX Auth Render service-level browser-session configuration to `COOKIE_DOMAIN=max-ai.name.ng`, `COOKIE_SECURE=true`, and `COOKIE_SAME_SITE=strict`.
+- Set explicit refresh/session policy values to `OAUTH_REFRESH_TOKEN_TTL_DAYS=30`, `SESSION_IDLE_TIMEOUT_DAYS=30`, and `SESSION_ABSOLUTE_TIMEOUT_DAYS=365`. This prevents an inherited one-day environment-group override from silently shortening the browser session.
+- Saved these values without triggering a deployment because the MAX Auth Render service remains suspended by billing. They take effect on the next deploy.
+- The new Prisma migration for `oauth_integration_states.requested_scopes` is also pending deployment and will be applied by the service's normal migration startup path.
