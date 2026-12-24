@@ -221,12 +221,12 @@ export const connectedAccountsService = {
     return { status: "connected" as const };
   },
 
-  async createGoogleCalendarAuthorizationUrl(userId: string, browserBindingHash: string) {
+  async createGoogleCalendarAuthorizationUrl(userId: string, browserBindingHash: string, scopes: string[] = GOOGLE_SCOPES) {
     ensureGoogleConfigured();
     const verifier = randomBase64Url(64);
     const state = randomBase64Url(32);
     await prisma.oAuthIntegrationState.create({ data: { provider: ConnectedProvider.GOOGLE, stateHash: stateHash(state), userId, browserBindingHash, verifierEnc: googleEncrypt(verifier), expiresAt: new Date(Date.now() + STATE_TTL_MS) } });
-    const params = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI, response_type: "code", access_type: "offline", prompt: "consent", scope: GOOGLE_SCOPES.join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
+    const params = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI, response_type: "code", access_type: "offline", prompt: "consent", scope: Array.from(new Set(["openid", "email", "profile", ...scopes])).join(" "), state, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" });
     return GOOGLE_AUTHORIZE_URL + "?" + params.toString();
   },
 
