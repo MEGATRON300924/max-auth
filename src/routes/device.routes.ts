@@ -1,12 +1,11 @@
 import { Router } from "express";
 import { deviceController } from "../controllers/device.controller";
 import { authenticate } from "../middleware/authenticate";
+import { authenticateDeviceRead } from "../middleware/authenticateDeviceRead";
 import { validate } from "../middleware/validate";
 import { revokeDeviceSchema, revokeSessionSchema } from "../validators/profile.validators";
 
 const router = Router();
-
-router.use(authenticate);
 
 /**
  * @openapi
@@ -15,7 +14,7 @@ router.use(authenticate);
  *     tags: [Devices]
  *     summary: List the authenticated user's known devices
  */
-router.get("/", deviceController.listDevices);
+router.get("/", authenticateDeviceRead, deviceController.listDevices);
 
 /**
  * @openapi
@@ -24,7 +23,7 @@ router.get("/", deviceController.listDevices);
  *     tags: [Devices]
  *     summary: Mark a device as trusted
  */
-router.post("/:deviceId/trust", validate(revokeDeviceSchema), deviceController.trustDevice);
+router.post("/:deviceId/trust", authenticate, validate(revokeDeviceSchema), deviceController.trustDevice);
 
 /**
  * @openapi
@@ -33,7 +32,7 @@ router.post("/:deviceId/trust", validate(revokeDeviceSchema), deviceController.t
  *     tags: [Devices]
  *     summary: Revoke/remove a device
  */
-router.delete("/:deviceId", validate(revokeDeviceSchema), deviceController.revokeDevice);
+router.delete("/:deviceId", authenticate, validate(revokeDeviceSchema), deviceController.revokeDevice);
 
 /**
  * @openapi
@@ -42,7 +41,7 @@ router.delete("/:deviceId", validate(revokeDeviceSchema), deviceController.revok
  *     tags: [Devices]
  *     summary: List active sessions
  */
-router.get("/sessions/all", deviceController.listSessions);
+router.get("/sessions/all", authenticateDeviceRead, deviceController.listSessions);
 
 /**
  * @openapi
@@ -53,6 +52,7 @@ router.get("/sessions/all", deviceController.listSessions);
  */
 router.delete(
   "/sessions/:sessionId",
+  authenticate,
   validate(revokeSessionSchema),
   deviceController.revokeSession
 );
@@ -64,7 +64,7 @@ router.delete(
  *     tags: [Devices]
  *     summary: Revoke all sessions (log out everywhere)
  */
-router.delete("/sessions", deviceController.revokeAllSessions);
+router.delete("/sessions", authenticate, deviceController.revokeAllSessions);
 
 /**
  * @openapi
@@ -73,6 +73,6 @@ router.delete("/sessions", deviceController.revokeAllSessions);
  *     tags: [Devices]
  *     summary: List login history
  */
-router.get("/login-history", deviceController.loginHistory);
+router.get("/login-history", authenticateDeviceRead, deviceController.loginHistory);
 
 export default router;
