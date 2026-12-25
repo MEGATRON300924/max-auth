@@ -596,6 +596,54 @@ export const connectedAccountsService = {
     return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages/" + encodeURIComponent(messageId) + "?format=" + encodeURIComponent(format), ["https://www.googleapis.com/auth/gmail.modify"]);
   },
 
+  async listGmailDrafts(userId: string, options: { q?: string; maxResults?: number; pageToken?: string } = {}) {
+    const params = new URLSearchParams();
+    if (options.q) params.set("q", options.q);
+    if (options.maxResults) params.set("maxResults", String(Math.min(Math.max(options.maxResults, 1), 100)));
+    if (options.pageToken) params.set("pageToken", options.pageToken);
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/drafts?" + params.toString(), ["https://www.googleapis.com/auth/gmail.modify"]);
+  },
+
+  async getGmailDraft(userId: string, draftId: string, format = "full") {
+    if (!draftId.trim()) throw AppError.badRequest("Gmail draft ID is required", "GMAIL_DRAFT_ID_REQUIRED");
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/drafts/" + encodeURIComponent(draftId) + "?format=" + encodeURIComponent(format), ["https://www.googleapis.com/auth/gmail.modify"]);
+  },
+
+  async createGmailDraft(userId: string, raw: string, threadId?: string) {
+    if (!raw.trim()) throw AppError.badRequest("Gmail raw draft message is required", "GMAIL_RAW_REQUIRED");
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/drafts", ["https://www.googleapis.com/auth/gmail.modify"], {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: { raw, ...(threadId ? { threadId } : {}) } }),
+    });
+  },
+
+  async updateGmailDraft(userId: string, draftId: string, raw: string, threadId?: string) {
+    if (!draftId.trim()) throw AppError.badRequest("Gmail draft ID is required", "GMAIL_DRAFT_ID_REQUIRED");
+    if (!raw.trim()) throw AppError.badRequest("Gmail raw draft message is required", "GMAIL_RAW_REQUIRED");
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/drafts/" + encodeURIComponent(draftId), ["https://www.googleapis.com/auth/gmail.modify"], {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: draftId, message: { raw, ...(threadId ? { threadId } : {}) } }),
+    });
+  },
+
+  async sendGmailDraft(userId: string, draftId: string) {
+    if (!draftId.trim()) throw AppError.badRequest("Gmail draft ID is required", "GMAIL_DRAFT_ID_REQUIRED");
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/drafts/send", ["https://www.googleapis.com/auth/gmail.modify"], {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: draftId }),
+    });
+  },
+
+  async deleteGmailDraft(userId: string, draftId: string) {
+    if (!draftId.trim()) throw AppError.badRequest("Gmail draft ID is required", "GMAIL_DRAFT_ID_REQUIRED");
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/drafts/" + encodeURIComponent(draftId), ["https://www.googleapis.com/auth/gmail.modify"], {
+      method: "DELETE",
+    });
+  },
+
   async sendGmailMessage(userId: string, raw: string) {
     if (!raw.trim()) throw AppError.badRequest("Gmail raw message is required", "GMAIL_RAW_REQUIRED");
     return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages/send", ["https://www.googleapis.com/auth/gmail.modify"], {
