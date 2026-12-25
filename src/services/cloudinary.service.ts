@@ -102,7 +102,7 @@ export const cloudinaryService = {
     if (width < 64 || height < 64 || width > 5000 || height > 5000) {
       throw AppError.badRequest("School logos must be between 64 and 5,000 pixels in each dimension.");
     }
-    const logoUrl = "https://res.cloudinary.com/" + encodeURIComponent(c.cloudName) + "/image/upload/f_auto,q_auto,w_512,h_512,c_fit/" + encodedId;
+    const logoUrl = "https://res.cloudinary.com/" + encodeURIComponent(c.cloudName) + "/image/upload/f_auto,q_auto,w_512,h_512,c_fit/v" + payload.version + "/" + encodedId;
     return { logoUrl, publicId: input.publicId, version: Number(payload.version), format, bytes, width, height };
   },
   async deleteSchoolLogo(schoolId: string, publicId: string) {
