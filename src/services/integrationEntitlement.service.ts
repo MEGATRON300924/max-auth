@@ -51,7 +51,7 @@ export function getIntegrationRuleForRequest(path: string, method: string): { in
   if (normalizedPath === "/spotify/refresh" || normalizedPath === "/tiktok/refresh") {
     return { integrationId: rule.integrationId, permission: "READ" };
   }
-  if (normalizedPath === "/google/gmail/messages/send" || normalizedPath === "/microsoft/mail/send") {
+  if (normalizedPath === "/google/gmail/messages/send" || /^\/google\/gmail\/drafts\/[^/]+\/send$/.test(normalizedPath) || normalizedPath === "/microsoft/mail/send") {
     return { integrationId: rule.integrationId, permission: "EXECUTE" };
   }
   if (normalizedMethod === "GET" || normalizedMethod === "HEAD" || normalizedMethod === "OPTIONS") {
