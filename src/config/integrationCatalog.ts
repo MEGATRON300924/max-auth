@@ -145,6 +145,66 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
     features: [read("microsoft.read", "Read authorised Microsoft resources"), write("microsoft.write", "Create and update supported resources"), execute("microsoft.send", "Send supported messages")]
   },
   {
+    id: "whatsapp", name: "WhatsApp Business", category: "social", provider: "WHATSAPP",
+    status: "IN_DEVELOPMENT", description: "Connect an authorised WhatsApp Business account to manage approved templates and business conversations.",
+    planAccess: personalFull,
+    features: [read("whatsapp.profile.read", "Read business profile and phone numbers"), read("whatsapp.messages.read", "Read authorised inbound conversations"), write("whatsapp.templates.manage", "Manage approved message templates"), execute("whatsapp.messages.send", "Send approved business messages")]
+  },
+  {
+    id: "notion", name: "Notion", category: "productivity", provider: "NOTION",
+    status: "IN_DEVELOPMENT", description: "Search, read and manage authorised Notion pages and databases.",
+    planAccess: personalFull,
+    features: [read("notion.search", "Search pages and databases"), read("notion.pages.read", "Read pages and database items"), write("notion.pages.manage", "Create and update pages"), write("notion.databases.manage", "Manage supported database items")]
+  },
+  {
+    id: "slack", name: "Slack", category: "productivity", provider: "SLACK",
+    status: "IN_DEVELOPMENT", description: "Search authorised workspaces, summarise conversations and manage approved channel messages.",
+    planAccess: personalFull,
+    features: [read("slack.channels.read", "Read authorised channels"), read("slack.messages.read", "Search and read messages"), write("slack.messages.send", "Send channel and direct messages"), write("slack.files.upload", "Upload approved files")]
+  },
+  {
+    id: "trello", name: "Trello", category: "productivity", provider: "TRELLO",
+    status: "IN_DEVELOPMENT", description: "Manage boards, lists, cards, due dates and comments.",
+    planAccess: personalFull,
+    features: [read("trello.boards.read", "Read boards and lists"), read("trello.cards.read", "Read cards and comments"), write("trello.cards.manage", "Create and update cards"), execute("trello.cards.archive", "Archive cards")]
+  },
+  {
+    id: "linear", name: "Linear", category: "developer", provider: "LINEAR",
+    status: "IN_DEVELOPMENT", description: "Manage engineering issues, projects, cycles and comments.",
+    planAccess: personalFull,
+    features: [read("linear.issues.read", "Read issues and projects"), write("linear.issues.manage", "Create and update issues"), write("linear.comments.manage", "Create issue comments"), execute("linear.issues.archive", "Archive issues")]
+  },
+  {
+    id: "paystack", name: "Paystack", category: "productivity", provider: "PAYSTACK",
+    status: "IN_DEVELOPMENT", description: "Connect a merchant account to verify transactions and manage approved payment workflows.",
+    planAccess: personalFull,
+    features: [read("paystack.transactions.read", "Read and verify transactions"), read("paystack.customers.read", "Read customer records"), write("paystack.payment_links.manage", "Create payment links"), execute("paystack.refunds.create", "Initiate refunds with explicit confirmation")]
+  },
+  {
+    id: "zoom", name: "Zoom", category: "productivity", provider: "ZOOM",
+    status: "IN_DEVELOPMENT", description: "Manage meetings and retrieve authorised recordings, transcripts and meeting details.",
+    planAccess: personalFull,
+    features: [read("zoom.meetings.read", "Read meetings and participants"), write("zoom.meetings.manage", "Schedule and update meetings"), read("zoom.recordings.read", "Retrieve authorised recordings and transcripts")]
+  },
+  {
+    id: "figma", name: "Figma", category: "developer", provider: "FIGMA",
+    status: "IN_DEVELOPMENT", description: "Inspect design files, projects, components, comments and supported collaboration workflows.",
+    planAccess: personalFull,
+    features: [read("figma.files.read", "Read design files and metadata"), read("figma.comments.read", "Read file comments"), write("figma.comments.create", "Create design comments"), read("figma.projects.read", "Read team projects")]
+  },
+  {
+    id: "canva", name: "Canva", category: "productivity", provider: "CANVA",
+    status: "IN_DEVELOPMENT", description: "Find designs, create designs from supported templates and export approved assets.",
+    planAccess: personalFull,
+    features: [read("canva.designs.read", "Browse existing designs"), write("canva.designs.create", "Create designs from supported templates"), write("canva.assets.upload", "Upload approved assets"), execute("canva.designs.export", "Export designs")]
+  },
+  {
+    id: "hubspot", name: "HubSpot", category: "productivity", provider: "HUBSPOT",
+    status: "IN_DEVELOPMENT", description: "Manage CRM contacts, companies, deals, tickets and supported sales workflows.",
+    planAccess: personalFull,
+    features: [read("hubspot.crm.read", "Search and read CRM records"), write("hubspot.contacts.manage", "Create and update contacts"), write("hubspot.deals.manage", "Create and update deals"), write("hubspot.tickets.manage", "Create and update tickets")]
+  },
+  {
     id: "moodle", name: "Moodle", category: "education", provider: "MOODLE",
     status: "COMING_SOON", description: "Access supported Moodle learning resources and activities.",
     planAccess: { STUDENT: "FULL", ONE: "FULL" }, organisationManaged: true,
