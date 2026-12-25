@@ -81,6 +81,24 @@ describe("central integration entitlement resolution", () => {
     expect(maxCodeSummary).toHaveBeenCalledTimes(1);
   });
 
+  it("registers the 10 requested integrations without exposing unfinished providers as actionable", async () => {
+    setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
+    const result = await integrationEntitlementService.resolve("user-one");
+    const requested = ["whatsapp", "notion", "slack", "trello", "linear", "paystack", "zoom", "figma", "canva", "hubspot"];
+
+    for (const id of requested) {
+      const integration = result.integrations.find((item) => item.id === id);
+      expect(integration).toBeDefined();
+      expect(integration!.status).toBe("IN_DEVELOPMENT");
+      expect(integration!.actionable).toBe(false);
+      expect(integration!.permissions).toEqual([]);
+    }
+
+    const gmail = result.integrations.find((item) => item.id === "gmail");
+    expect(gmail).toBeDefined();
+    expect(gmail!.status).toBe("AVAILABLE");
+  });
+
   it("does not make a planned connector actionable even when a plan is eligible", async () => {
     setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
     const result = await integrationEntitlementService.resolve("user-one");
