@@ -581,6 +581,13 @@ model Business {
   logoAsset                   BusinessLogo?
   description                 String?                    @db.VarChar(2000)
   registrationNumber          String?                    @map("registration_number") @db.VarChar(120)
+  publicProfileEnabled        Boolean                    @default(false) @map("public_profile_enabled")
+  publicProfileTagline        String?                    @map("public_profile_tagline") @db.VarChar(180)
+  publicProfileMission        String?                    @map("public_profile_mission") @db.VarChar(1000)
+  publicProfileLaunchDate     DateTime?                  @map("public_profile_launch_date") @db.Date
+  publicProfileServices       String[]                   @default([]) @map("public_profile_services")
+  publicProfileSocialLinks    Json?                      @map("public_profile_social_links")
+  publicProfilePublishedAt    DateTime?                  @map("public_profile_published_at")
   ownerId                     String                     @map("owner_id") @db.Uuid
   owner                       User                       @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   status                      BusinessStatus              @default(ACTIVE)

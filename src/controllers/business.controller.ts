@@ -74,6 +74,15 @@ export const businessController = {
     } catch (err) { next(err); }
   },
 
+  async publicProfile(req: Request, res: Response, next: NextFunction) {
+    try {
+      const business = await businessService.getPublicProfileByHandle(req.params.handle);
+      if (!business) return res.status(404).json({ success: false, error: { code: "PUBLIC_PROFILE_NOT_FOUND", message: "Business profile not found" } });
+      res.setHeader("Cache-Control", "public, max-age=300, s-maxage=900, stale-while-revalidate=3600");
+      return ok(res, { business });
+    } catch (err) { next(err); }
+  },
+
   async get(req: Request, res: Response, next: NextFunction) {
     try { return ok(res, { business: await businessService.get(req.params.businessId, req.user!.sub) }); } catch (err) { next(err); }
   },
