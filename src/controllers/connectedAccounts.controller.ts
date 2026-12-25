@@ -288,6 +288,58 @@ export const connectedAccountsController = {
     } catch (err) { next(err); }
   },
 
+  async gmailDrafts(req: Request, res: Response, next: NextFunction) {
+    try {
+      const drafts = await connectedAccountsService.listGmailDrafts(req.user!.sub, {
+        q: typeof req.query.q === "string" ? req.query.q : undefined,
+        maxResults: typeof req.query.maxResults === "string" ? Number(req.query.maxResults) : undefined,
+        pageToken: typeof req.query.pageToken === "string" ? req.query.pageToken : undefined,
+      });
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { drafts });
+    } catch (err) { next(err); }
+  },
+
+  async gmailDraft(req: Request, res: Response, next: NextFunction) {
+    try {
+      const draft = await connectedAccountsService.getGmailDraft(req.user!.sub, req.params.draftId, typeof req.query.format === "string" ? req.query.format : "full");
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { draft });
+    } catch (err) { next(err); }
+  },
+
+  async gmailDraftCreate(req: Request, res: Response, next: NextFunction) {
+    try {
+      const draft = await connectedAccountsService.createGmailDraft(req.user!.sub, String(req.body?.raw || ""), typeof req.body?.threadId === "string" ? req.body.threadId : undefined);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { draft }, 201);
+    } catch (err) { next(err); }
+  },
+
+  async gmailDraftUpdate(req: Request, res: Response, next: NextFunction) {
+    try {
+      const draft = await connectedAccountsService.updateGmailDraft(req.user!.sub, req.params.draftId, String(req.body?.raw || ""), typeof req.body?.threadId === "string" ? req.body.threadId : undefined);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { draft });
+    } catch (err) { next(err); }
+  },
+
+  async gmailDraftSend(req: Request, res: Response, next: NextFunction) {
+    try {
+      const message = await connectedAccountsService.sendGmailDraft(req.user!.sub, req.params.draftId);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { message });
+    } catch (err) { next(err); }
+  },
+
+  async gmailDraftDelete(req: Request, res: Response, next: NextFunction) {
+    try {
+      await connectedAccountsService.deleteGmailDraft(req.user!.sub, req.params.draftId);
+      res.setHeader("Cache-Control", "no-store");
+      return ok(res, { deleted: true });
+    } catch (err) { next(err); }
+  },
+
   async gmailSend(req: Request, res: Response, next: NextFunction) {
     try {
       const message = await connectedAccountsService.sendGmailMessage(req.user!.sub, String(req.body?.raw || ""));

@@ -45,6 +45,12 @@ router.put("/google/sheets/:spreadsheetId/values", connectedAccountsController.g
 router.get("/google/slides/:presentationId", connectedAccountsController.googleSlides);
 router.post("/google/slides/:presentationId/batchUpdate", connectedAccountsController.googleSlidesUpdate);
 
+router.get("/google/gmail/drafts", connectedAccountsController.gmailDrafts);
+router.get("/google/gmail/drafts/:draftId", connectedAccountsController.gmailDraft);
+router.post("/google/gmail/drafts", connectedAccountsController.gmailDraftCreate);
+router.put("/google/gmail/drafts/:draftId", connectedAccountsController.gmailDraftUpdate);
+router.post("/google/gmail/drafts/:draftId/send", connectedAccountsController.gmailDraftSend);
+router.delete("/google/gmail/drafts/:draftId", connectedAccountsController.gmailDraftDelete);
 router.get("/google/gmail/messages", connectedAccountsController.gmailMessages);
 router.get("/google/gmail/messages/:messageId", connectedAccountsController.gmailMessage);
 router.post("/google/gmail/messages/send", connectedAccountsController.gmailSend);

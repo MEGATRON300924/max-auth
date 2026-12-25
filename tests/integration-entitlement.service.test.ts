@@ -81,6 +81,24 @@ describe("central integration entitlement resolution", () => {
     expect(maxCodeSummary).toHaveBeenCalledTimes(1);
   });
 
+  it("registers the 10 requested integrations without exposing unfinished providers as actionable", async () => {
+    setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
+    const result = await integrationEntitlementService.resolve("user-one");
+    const requested = ["whatsapp", "notion", "slack", "trello", "linear", "paystack", "zoom", "figma", "canva", "hubspot"];
+
+    for (const id of requested) {
+      const integration = result.integrations.find((item) => item.id === id);
+      expect(integration).toBeDefined();
+      expect(integration!.status).toBe("IN_DEVELOPMENT");
+      expect(integration!.actionable).toBe(false);
+      expect(integration!.permissions).toEqual([]);
+    }
+
+    const gmail = result.integrations.find((item) => item.id === "gmail");
+    expect(gmail).toBeDefined();
+    expect(gmail!.status).toBe("AVAILABLE");
+  });
+
   it("does not make a planned connector actionable even when a plan is eligible", async () => {
     setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
     const result = await integrationEntitlementService.resolve("user-one");
@@ -102,6 +120,10 @@ describe("connected account route entitlement mapping", () => {
     ["/google/slides/presentation-1/batchUpdate", "POST", "google_slides", "WRITE"],
     ["/google/contacts", "GET", "google_contacts", "READ"],
     ["/google/gmail/messages/send", "POST", "gmail", "EXECUTE"],
+    ["/google/gmail/drafts", "POST", "gmail", "WRITE"],
+    ["/google/gmail/drafts/draft-1", "PUT", "gmail", "WRITE"],
+    ["/google/gmail/drafts/draft-1/send", "POST", "gmail", "EXECUTE"],
+    ["/google/gmail/drafts/draft-1", "DELETE", "gmail", "EXECUTE"],
     ["/microsoft/mail/send", "POST", "microsoft_365", "EXECUTE"],
     ["/spotify/refresh", "POST", "spotify", "READ"],
     ["/github/repos", "GET", "github", "READ"]
@@ -124,6 +146,10 @@ describe("connected account route entitlement mapping", () => {
     ["/google/slides/presentation-1", "GET"],
     ["/google/slides/presentation-1/batchUpdate", "POST"],
     ["/google/gmail/messages", "GET"],
+    ["/google/gmail/drafts", "GET"],
+    ["/google/gmail/drafts/draft-1", "GET"],
+    ["/google/gmail/drafts/draft-1/send", "POST"],
+    ["/google/gmail/drafts/draft-1", "DELETE"],
     ["/google/gmail/messages/message-1/modify", "POST"],
     ["/google/youtube/search", "GET"],
     ["/google/youtube-music/connect", "GET"],
