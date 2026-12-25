@@ -15,6 +15,7 @@ import { spotlightReviewAccessController } from "../controllers/spotlightReviewA
 import { sanitizeDiagnosticPath } from "../utils/diagnostics";
 import { maxCodeController } from "../controllers/maxCode.controller";
 import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlement.service";
+import { cloudinaryService } from "../services/cloudinary.service";
 
 const router = Router();
 
@@ -98,6 +99,41 @@ router.get("/identity/discord/:providerAccountId", authenticateMaxServiceToken, 
 });
 
 router.use("/users/:userId", authenticateMaxService);
+
+const schoolLogoVerifySchema = z.object({
+  publicId: z.string().trim().min(1).max(255),
+  version: z.number().int().positive(),
+  signature: z.string().regex(/^[a-f0-9]{40}$/i)
+}).strict();
+
+router.post("/users/:userId/schools/:schoolId/logo/upload-signature", async (req, res, next) => {
+  try {
+    const schoolId = z.string().uuid().parse(req.params.schoolId);
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { upload: cloudinaryService.createSchoolLogoUpload(schoolId) });
+  } catch (error) { next(error); }
+});
+
+router.post("/users/:userId/schools/:schoolId/logo/verify", async (req, res, next) => {
+  try {
+    const schoolId = z.string().uuid().parse(req.params.schoolId);
+    const input = schoolLogoVerifySchema.parse(req.body);
+    const logo = await cloudinaryService.verifySchoolLogoUpload(schoolId, input);
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, { logo });
+  } catch (error) { next(error); }
+});
+
+router.delete("/users/:userId/schools/:schoolId/logo", async (req, res, next) => {
+  try {
+    const schoolId = z.string().uuid().parse(req.params.schoolId);
+    const input = z.object({ publicId: z.string().trim().min(1).max(255) }).strict().parse(req.body);
+    const result = await cloudinaryService.deleteSchoolLogo(schoolId, input.publicId);
+    res.setHeader("Cache-Control", "no-store");
+    return ok(res, result);
+  } catch (error) { next(error); }
+});
+
 
  // Public-profile affiliation lookup. This service-only endpoint returns no contact,
  // billing, legal-address, or private organisation data.
