@@ -466,6 +466,8 @@ router.get("/users/:userId/notion/me", internalNotionController.me);
 router.post("/users/:userId/notion/search", internalNotionController.search);
 router.get("/users/:userId/notion/pages/:pageId", internalNotionController.page);
 router.get("/users/:userId/notion/blocks/:blockId/children", internalNotionController.blockChildren);
+router.patch("/users/:userId/notion/blocks/:blockId/children", internalNotionController.appendBlockChildren);
+router.patch("/users/:userId/notion/blocks/:blockId", internalNotionController.updateBlock);
 router.post("/users/:userId/notion/pages", internalNotionController.createPage);
 router.patch("/users/:userId/notion/pages/:pageId", internalNotionController.updatePage);
 router.post("/users/:userId/notion/data-sources/:dataSourceId/query", internalNotionController.queryDataSource);
