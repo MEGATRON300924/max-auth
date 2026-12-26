@@ -185,10 +185,12 @@ export const notionService = {
   },
 
   async me(userId: string) {
+    await integrationEntitlementService.authorize(userId, "notion", "READ");
     return notionApiRequest(userId, "/users/me");
   },
 
   async search(userId: string, input: { query?: string; filter?: any; sort?: any; start_cursor?: string; page_size?: number }) {
+    await integrationEntitlementService.authorize(userId, "notion", "READ");
     const body: Record<string, unknown> = {};
     if (input.query) body.query = input.query.slice(0, 200);
     if (input.filter) body.filter = input.filter;
@@ -199,10 +201,12 @@ export const notionService = {
   },
 
   async retrievePage(userId: string, pageId: string) {
+    await integrationEntitlementService.authorize(userId, "notion", "READ");
     return notionApiRequest(userId, `/pages/${encodeURIComponent(pageId)}`);
   },
 
   async blockChildren(userId: string, blockId: string, input: { start_cursor?: string; page_size?: number }) {
+    await integrationEntitlementService.authorize(userId, "notion", "READ");
     const params = new URLSearchParams();
     if (input.start_cursor) params.set("start_cursor", input.start_cursor);
     if (input.page_size) params.set("page_size", String(Math.min(100, Math.max(1, input.page_size))));
@@ -211,17 +215,32 @@ export const notionService = {
   },
 
   async createPage(userId: string, payload: Record<string, unknown>) {
+    await integrationEntitlementService.authorize(userId, "notion", "WRITE");
     if (!payload.parent || !payload.properties) throw AppError.badRequest("A Notion page parent and properties are required.", "NOTION_PAGE_INVALID");
     return notionApiRequest(userId, "/pages", { method: "POST", body: JSON.stringify(payload) });
   },
 
   async updatePage(userId: string, pageId: string, payload: Record<string, unknown>) {
+    await integrationEntitlementService.authorize(userId, "notion", "WRITE");
     if (!Object.keys(payload).length) throw AppError.badRequest("Provide at least one page property to update.", "NOTION_PAGE_UPDATE_EMPTY");
     return notionApiRequest(userId, `/pages/${encodeURIComponent(pageId)}`, { method: "PATCH", body: JSON.stringify(payload) });
   },
 
   async queryDataSource(userId: string, dataSourceId: string, payload: Record<string, unknown>) {
+    await integrationEntitlementService.authorize(userId, "notion", "READ");
     return notionApiRequest(userId, `/data_sources/${encodeURIComponent(dataSourceId)}/query`, { method: "POST", body: JSON.stringify(payload) });
+  },
+
+  async appendBlockChildren(userId: string, blockId: string, payload: Record<string, unknown>) {
+    await integrationEntitlementService.authorize(userId, "notion", "WRITE");
+    if (!Array.isArray(payload.children) || payload.children.length === 0) throw AppError.badRequest("At least one Notion content block is required.", "NOTION_BLOCKS_INVALID");
+    return notionApiRequest(userId, `/blocks/${encodeURIComponent(blockId)}/children`, { method: "PATCH", body: JSON.stringify(payload) });
+  },
+
+  async updateBlock(userId: string, blockId: string, payload: Record<string, unknown>) {
+    await integrationEntitlementService.authorize(userId, "notion", "WRITE");
+    if (!Object.keys(payload).length) throw AppError.badRequest("Provide at least one Notion block field to update.", "NOTION_BLOCK_UPDATE_EMPTY");
+    return notionApiRequest(userId, `/blocks/${encodeURIComponent(blockId)}`, { method: "PATCH", body: JSON.stringify(payload) });
   },
 
 
