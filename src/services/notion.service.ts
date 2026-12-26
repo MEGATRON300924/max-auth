@@ -234,7 +234,7 @@ export const notionService = {
   async appendBlockChildren(userId: string, blockId: string, payload: Record<string, unknown>) {
     await integrationEntitlementService.authorize(userId, "notion", "WRITE");
     if (!Array.isArray(payload.children) || payload.children.length === 0) throw AppError.badRequest("At least one Notion content block is required.", "NOTION_BLOCKS_INVALID");
-    return notionApiRequest(userId, `/blocks/${encodeURIComponent(blockId)}/children`, { method: "PATCH", body: JSON.stringify(payload) });
+    return notionApiRequest(userId, `/blocks/${encodeURIComponent(blockId)}/children`, { method: "POST", body: JSON.stringify(payload) });
   },
 
   async updateBlock(userId: string, blockId: string, payload: Record<string, unknown>) {
