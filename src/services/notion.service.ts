@@ -63,6 +63,25 @@ async function notionRequest(url: string, accessToken: string, init: RequestInit
   return body;
 }
 
+async function notionApiRequest(userId: string, path: string, init: RequestInit = {}) {
+  const account = await prisma.connectedAccount.findFirst({
+    where: { userId, provider: ConnectedProvider.NOTION, status: "CONNECTED" },
+    orderBy: { linkedAt: "desc" },
+  });
+  if (!account?.accessTokenEnc) throw AppError.notFound("Connect a Notion workspace before using this feature.", "NOTION_NOT_CONNECTED");
+  try {
+    return await notionRequest(NOTION_API_URL + path, decrypt(account.accessTokenEnc), init);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "NOTION_REAUTH_REQUIRED") {
+      await prisma.connectedAccount.update({
+        where: { id: account.id },
+        data: { status: "REAUTH_REQUIRED", statusReason: "notion_token_rejected", statusUpdatedAt: new Date() },
+      });
+    }
+    throw error;
+  }
+}
+
 export const notionService = {
   async createAuthorizationUrl(userId: string, browserBindingHash: string) {
     ensureConfigured();
@@ -163,7 +182,7 @@ export const notionService = {
   },
 
   async me(userId: string) {
-    return this.request(userId, "/users/me");
+    return notionApiRequest(userId, "/users/me");
   },
 
   async search(userId: string, input: { query?: string; filter?: any; sort?: any; start_cursor?: string; page_size?: number }) {
@@ -173,51 +192,34 @@ export const notionService = {
     if (input.sort) body.sort = input.sort;
     if (input.start_cursor) body.start_cursor = input.start_cursor;
     if (input.page_size) body.page_size = Math.min(100, Math.max(1, input.page_size));
-    return this.request(userId, "/search", { method: "POST", body: JSON.stringify(body) });
+    return notionApiRequest(userId, "/search", { method: "POST", body: JSON.stringify(body) });
   },
 
   async retrievePage(userId: string, pageId: string) {
-    return this.request(userId, `/pages/${encodeURIComponent(pageId)}`);
+    return notionApiRequest(userId, `/pages/${encodeURIComponent(pageId)}`);
   },
 
   async blockChildren(userId: string, blockId: string, input: { start_cursor?: string; page_size?: number }) {
     const params = new URLSearchParams();
     if (input.start_cursor) params.set("start_cursor", input.start_cursor);
     if (input.page_size) params.set("page_size", String(Math.min(100, Math.max(1, input.page_size))));
-    const suffix = params.size ? "?" + params.toString() : "";
-    return this.request(userId, `/blocks/${encodeURIComponent(blockId)}/children${suffix}`);
+    const suffix = params.toString() ? "?" + params.toString() : "";
+    return notionApiRequest(userId, `/blocks/${encodeURIComponent(blockId)}/children${suffix}`);
   },
 
   async createPage(userId: string, payload: Record<string, unknown>) {
     if (!payload.parent || !payload.properties) throw AppError.badRequest("A Notion page parent and properties are required.", "NOTION_PAGE_INVALID");
-    return this.request(userId, "/pages", { method: "POST", body: JSON.stringify(payload) });
+    return notionApiRequest(userId, "/pages", { method: "POST", body: JSON.stringify(payload) });
   },
 
   async updatePage(userId: string, pageId: string, payload: Record<string, unknown>) {
     if (!Object.keys(payload).length) throw AppError.badRequest("Provide at least one page property to update.", "NOTION_PAGE_UPDATE_EMPTY");
-    return this.request(userId, `/pages/${encodeURIComponent(pageId)}`, { method: "PATCH", body: JSON.stringify(payload) });
+    return notionApiRequest(userId, `/pages/${encodeURIComponent(pageId)}`, { method: "PATCH", body: JSON.stringify(payload) });
   },
 
   async queryDataSource(userId: string, dataSourceId: string, payload: Record<string, unknown>) {
-    return this.request(userId, `/data_sources/${encodeURIComponent(dataSourceId)}/query`, { method: "POST", body: JSON.stringify(payload) });
+    return notionApiRequest(userId, `/data_sources/${encodeURIComponent(dataSourceId)}/query`, { method: "POST", body: JSON.stringify(payload) });
   },
 
-  async request(userId: string, path: string, init: RequestInit = {}) {
-    const account = await prisma.connectedAccount.findFirst({
-      where: { userId, provider: ConnectedProvider.NOTION, status: "CONNECTED" },
-      orderBy: { linkedAt: "desc" },
-    });
-    if (!account?.accessTokenEnc) throw AppError.notFound("Connect a Notion workspace before using this feature.", "NOTION_NOT_CONNECTED");
-    try {
-      return await notionRequest(NOTION_API_URL + path, decrypt(account.accessTokenEnc), init);
-    } catch (error) {
-      if (error instanceof AppError && error.code === "NOTION_REAUTH_REQUIRED") {
-        await prisma.connectedAccount.update({
-          where: { id: account.id },
-          data: { status: "REAUTH_REQUIRED", statusReason: "notion_token_rejected", statusUpdatedAt: new Date() },
-        });
-      }
-      throw error;
-    }
-  },
+
 };
