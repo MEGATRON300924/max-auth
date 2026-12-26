@@ -3,8 +3,6 @@ import { authenticateSubscription } from "../middleware/authenticateSubscription
 import { integrationsController } from "../controllers/integrations.controller";
 import { slackController } from "../controllers/slack.controller";
 import { oauthRateLimiter } from "../middleware/rateLimiter";
-import { authenticateSubscription } from "../middleware/authenticateSubscription";
-import { clearOAuthBrowserBindingCookie } from "../security/oauthBrowserBinding";
 
 const router = Router();
 
