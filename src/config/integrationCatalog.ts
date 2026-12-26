@@ -158,7 +158,7 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "slack", name: "Slack", category: "productivity", provider: "SLACK",
-    status: "AVAILABLE", description: "Search authorised workspaces, summarise conversations and manage approved channel messages.",
+    status: "IN_DEVELOPMENT", description: "Search authorised workspaces, summarise conversations and manage approved channel messages.",
     planAccess: personalFull,
     features: [read("slack.channels.read", "Read authorised channels"), read("slack.messages.read", "Search and read messages"), write("slack.messages.send", "Send channel and direct messages"), write("slack.files.upload", "Upload approved files")]
   },
