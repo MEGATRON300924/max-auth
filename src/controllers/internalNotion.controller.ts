@@ -17,24 +17,24 @@ const paginationSchema = z.object({
 const dataSourceQuerySchema = z.object({
   page_size: z.number().int().min(1).max(100).optional(),
   start_cursor: z.string().trim().max(500).optional(),
-  filter: z.record(z.unknown()).optional(),
-  sorts: z.array(z.record(z.unknown())).max(10).optional(),
+  filter: z.record(z.string(), z.unknown()).optional(),
+  sorts: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
 }).strict();
 
 const createPageSchema = z.object({
-  parent: z.record(z.unknown()),
-  properties: z.record(z.unknown()),
-  children: z.array(z.record(z.unknown())).max(100).optional(),
-  icon: z.record(z.unknown()).optional(),
-  cover: z.record(z.unknown()).optional(),
+  parent: z.record(z.string(), z.unknown()),
+  properties: z.record(z.string(), z.unknown()),
+  children: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
+  icon: z.record(z.string(), z.unknown()).optional(),
+  cover: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
 const updatePageSchema = z.object({
-  properties: z.record(z.unknown()).optional(),
+  properties: z.record(z.string(), z.unknown()).optional(),
   archived: z.boolean().optional(),
   in_trash: z.boolean().optional(),
-  icon: z.record(z.unknown()).optional(),
-  cover: z.record(z.unknown()).optional(),
+  icon: z.record(z.string(), z.unknown()).optional(),
+  cover: z.record(z.string(), z.unknown()).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, { message: "At least one page field is required." });
 
 export const internalNotionController = {
