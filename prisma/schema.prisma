@@ -85,6 +85,7 @@ enum ConnectedProvider {
   GITHUB
   MICROSOFT
   TIKTOK
+  SLACK
 }
 
 enum ConnectedAccountStatus {
