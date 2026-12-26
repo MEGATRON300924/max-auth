@@ -65,6 +65,23 @@ Spotify now requests:
 
 Existing Spotify users will need to reconnect Spotify to grant newly added permissions.
 
+## Notion service bridge
+
+MAX Backend can use the connected user's Notion workspace through the service-authenticated internal bridge. MAX Auth remains the only component that decrypts and uses the Notion OAuth credential.
+
+All routes are under `/internal/users/:userId/notion` and require the existing MAX service authentication headers:
+- `GET /me`
+- `POST /search`
+- `GET /pages/:pageId`
+- `GET /blocks/:blockId/children`
+- `POST /blocks/:blockId/children`
+- `PATCH /blocks/:blockId`
+- `POST /pages`
+- `PATCH /pages/:pageId`
+- `POST /data-sources/:dataSourceId/query`
+
+Read operations enforce the user's Notion READ entitlement; page creation, page updates and block writes enforce WRITE entitlement inside MAX Auth. The bridge does not return OAuth tokens to MAX Backend. Notion only returns resources the user made accessible to the integration during installation.
+
 ## Google Maps
 
 Google Maps is not an OAuth connected-account scope. Maps Platform access/billing should be handled by the service that performs Maps/Places requests, with usage controls. MAX Auth should not store a Maps API key in user connected-account records.

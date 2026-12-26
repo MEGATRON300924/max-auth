@@ -7,6 +7,7 @@ import { ok } from "../utils/response";
 import { authenticateMaxService } from "../middleware/serviceAuthenticate";
 import { personalizationController } from "../controllers/personalization.controller";
 import { internalGoogleController } from "../controllers/internalGoogle.controller";
+import { internalNotionController } from "../controllers/internalNotion.controller";
 import { internalSpotifyController } from "../controllers/internalSpotify.controller";
 import { tiktokService } from "../services/tiktok.service";
 import { escapeEmailHtml, mailService } from "../services/mail.service";
@@ -460,6 +461,17 @@ router.get("/users/:userId/family-status", async (req, res, next) => {
 router.get("/users/:userId/personalization", personalizationController.snapshot);
 router.patch("/users/:userId/personalization", personalizationController.updateProfile);
 router.patch("/users/:userId/personalization/services/:provider", personalizationController.updateServiceSignals);
+
+router.get("/users/:userId/notion/me", internalNotionController.me);
+router.post("/users/:userId/notion/search", internalNotionController.search);
+router.get("/users/:userId/notion/pages/:pageId", internalNotionController.page);
+router.get("/users/:userId/notion/blocks/:blockId/children", internalNotionController.blockChildren);
+router.post("/users/:userId/notion/blocks/:blockId/children", internalNotionController.appendBlockChildren);
+router.patch("/users/:userId/notion/blocks/:blockId", internalNotionController.updateBlock);
+router.post("/users/:userId/notion/pages", internalNotionController.createPage);
+router.patch("/users/:userId/notion/pages/:pageId", internalNotionController.updatePage);
+router.post("/users/:userId/notion/data-sources/:dataSourceId/query", internalNotionController.queryDataSource);
+
 
 router.get("/users/:userId/google/calendar", internalGoogleController.calendars);
 router.get("/users/:userId/google/calendar/events", internalGoogleController.calendarEvents);
