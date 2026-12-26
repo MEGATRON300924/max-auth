@@ -29,6 +29,14 @@ const createPageSchema = z.object({
   cover: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
+const appendBlocksSchema = z.object({
+  children: z.array(z.record(z.string(), z.unknown())).min(1).max(100),
+}).strict();
+
+const updateBlockSchema = z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length > 0, {
+  message: "At least one block field is required."
+});
+
 const updatePageSchema = z.object({
   properties: z.record(z.string(), z.unknown()).optional(),
   archived: z.boolean().optional(),
@@ -68,6 +76,18 @@ export const internalNotionController = {
     try {
       const input = updatePageSchema.parse(req.body);
       return ok(res, { page: await notionService.updatePage(req.params.userId, req.params.pageId, input) });
+    } catch (error) { next(error); }
+  },
+  async appendBlockChildren(req: Request, res: Response, next: NextFunction) {
+    try {
+      const input = appendBlocksSchema.parse(req.body);
+      return ok(res, { result: await notionService.appendBlockChildren(req.params.userId, req.params.blockId, input) });
+    } catch (error) { next(error); }
+  },
+  async updateBlock(req: Request, res: Response, next: NextFunction) {
+    try {
+      const input = updateBlockSchema.parse(req.body);
+      return ok(res, { block: await notionService.updateBlock(req.params.userId, req.params.blockId, input) });
     } catch (error) { next(error); }
   },
   async queryDataSource(req: Request, res: Response, next: NextFunction) {
