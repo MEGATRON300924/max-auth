@@ -74,11 +74,13 @@ All routes are under `/internal/users/:userId/notion` and require the existing M
 - `POST /search`
 - `GET /pages/:pageId`
 - `GET /blocks/:blockId/children`
+- `POST /blocks/:blockId/children`
+- `PATCH /blocks/:blockId`
 - `POST /pages`
 - `PATCH /pages/:pageId`
 - `POST /data-sources/:dataSourceId/query`
 
-Read operations enforce the user's Notion READ entitlement; page creation and updates enforce WRITE entitlement inside MAX Auth. The bridge does not return OAuth tokens to MAX Backend. Notion only returns resources the user made accessible to the integration during installation.
+Read operations enforce the user's Notion READ entitlement; page creation, page updates and block writes enforce WRITE entitlement inside MAX Auth. The bridge does not return OAuth tokens to MAX Backend. Notion only returns resources the user made accessible to the integration during installation.
 
 ## Google Maps
 
