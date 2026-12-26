@@ -41,7 +41,13 @@ async function slackRequest(url: string, init: RequestInit = {}) {
   const response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(10_000) });
   const body: any = await response.json().catch(() => ({}));
   if (!response.ok || body?.ok === false) {
-    throw AppError.badRequest(body?.error || body?.error_description || "Slack API request failed", "SLACK_REQUEST_FAILED", { status: response.status, providerError: body?.error });
+    // Slack error identifiers are useful for diagnostics; never log response bodies or credentials.
+    const providerError = typeof body?.error === "string" && /^[a-z0-9_]{1,80}$/.test(body.error)
+      ? body.error : "unknown";
+    console.error("[Slack API request failed]", JSON.stringify({
+      provider: "SLACK", operation: "oauth.v2.access", httpStatus: response.status, providerError,
+    }));
+    throw AppError.badRequest("Slack API request failed", "SLACK_REQUEST_FAILED", { status: response.status, providerError });
   }
   return body;
 }
