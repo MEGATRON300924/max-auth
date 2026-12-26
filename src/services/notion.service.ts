@@ -6,6 +6,7 @@ import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
 import { env } from "../config/env";
 import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
+import { integrationEntitlementService } from "./integrationEntitlement.service";
 
 const NOTION_AUTHORIZE_URL = "https://api.notion.com/v1/oauth/authorize";
 const NOTION_TOKEN_URL = "https://api.notion.com/v1/oauth/token";
@@ -127,6 +128,8 @@ export const notionService = {
       data: { usedAt: new Date() },
     });
     if (claimed.count !== 1) throw AppError.badRequest("Notion authorization state has already been used", "NOTION_STATE_REPLAYED");
+
+    await integrationEntitlementService.authorize(stateRecord.userId, "notion", "READ");
 
     const basic = Buffer.from(env.NOTION_CLIENT_ID + ":" + env.NOTION_CLIENT_SECRET).toString("base64");
     const response = await fetch(NOTION_TOKEN_URL, {
