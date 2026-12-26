@@ -152,7 +152,7 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "notion", name: "Notion", category: "productivity", provider: "NOTION",
-    status: "IN_DEVELOPMENT", description: "Search, read and manage authorised Notion pages and databases.",
+    status: "AVAILABLE", description: "Search, read and manage authorised Notion pages and databases.",
     planAccess: personalFull,
     features: [read("notion.search", "Search pages and databases"), read("notion.pages.read", "Read pages and database items"), write("notion.pages.manage", "Create and update pages"), write("notion.databases.manage", "Manage supported database items")]
   },
