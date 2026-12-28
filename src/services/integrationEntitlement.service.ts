@@ -160,7 +160,7 @@ export const integrationEntitlementService = {
       const code = await maxCodeUsageService.summary(userId);
       accessLevel = code.enabled ? "FULL" : "NONE";
       entitlementSource = code.enabled ? code.source : null;
-    } else if ((["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"] as string[]).includes(planCode)) {
+    } else if ((["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE", "BUSINESS", "ENTERPRISE"] as string[]).includes(planCode)) {
       accessLevel = definition.planAccess[planCode] || "NONE";
       entitlementSource = accessLevel === "NONE" ? null : base.source;
     }
