@@ -28,7 +28,7 @@ const refreshFlights = new Map<string, Promise<string>>();
 
 function meetingPathId(meetingId: string) {
   const encoded = encodeURIComponent(meetingId);
-  return /\\//.test(meetingId) || meetingId.includes("//") ? encodeURIComponent(encoded) : encoded;
+  return meetingId.includes("/") ? encodeURIComponent(encoded) : encoded;
 }
 function sanitizeMeeting<T extends Record<string, unknown>>(meeting: T): Omit<T, "start_url" | "host_key" | "password"> {
   const { start_url: _startUrl, host_key: _hostKey, password: _password, ...safe } = meeting;
@@ -215,8 +215,14 @@ export const zoomService = {
   },
   async getMeeting(userId: string, meetingId: string) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + meetingPathId(meetingId))); },
   async createMeeting(userId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/users/me/meetings", "POST", body)); },
-  async updateMeeting(userId: string, meetingId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "PATCH", body)); },
-  async deleteMeeting(userId: string, meetingId: string) { return this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "DELETE"); },
+  async updateMeeting(userId: string, meetingId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + meetingPathId(meetingId), "PATCH", body)); },
+  async deleteMeeting(userId: string, meetingId: string) { return this.apiRequest(userId, "/meetings/" + meetingPathId(meetingId), "DELETE"); },
+  async listPastParticipants(userId: string, meetingId: string, query: { page_size?: number; next_page_token?: string }) {
+    const params = new URLSearchParams();
+    params.set("page_size", String(Math.min(100, Math.max(1, query.page_size || 30))));
+    if (query.next_page_token) params.set("next_page_token", query.next_page_token);
+    return this.apiRequest(userId, "/past_meetings/" + meetingPathId(meetingId) + "/participants?" + params.toString());
+  },
   async listRecordings(userId: string, query: { from: string; to: string; page_size?: number }) {
     const params = new URLSearchParams({ from: query.from, to: query.to, page_size: String(Math.min(100, Math.max(1, query.page_size || 30))) });
     const payload = await this.apiRequest(userId, "/users/me/recordings?" + params.toString());
@@ -232,7 +238,7 @@ export const zoomService = {
     return payload;
   },
   async transcript(userId: string, meetingId: string) {
-    const info = await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId) + "/transcript");
+    const info = await this.apiRequest(userId, "/meetings/" + meetingPathId(meetingId) + "/transcript");
     const downloadUrl = typeof info.download_url === "string" ? info.download_url : "";
     if (!downloadUrl) return info;
     let parsedDownloadUrl: URL;
