@@ -194,7 +194,12 @@ export const zoomService = {
       if (account) await markReauthRequired(account.id, "zoom_access_token_rejected");
       throw AppError.unauthorized("Zoom rejected the saved access token. Reconnect Zoom to continue.", "ZOOM_REAUTH_REQUIRED");
     }
-    if (!response.ok) throw new AppError("Zoom could not complete that request.", response.status === 429 ? 429 : response.status >= 500 ? 502 : response.status, response.status === 403 ? "ZOOM_PERMISSION_DENIED" : "ZOOM_REQUEST_FAILED");
+    if (!response.ok) {
+      const status = response.status === 429 ? 429 : response.status >= 500 ? 502 : response.status;
+      const code = response.status === 403 ? "ZOOM_PERMISSION_DENIED" : response.status === 404 ? "ZOOM_RESOURCE_NOT_FOUND" : response.status === 429 ? "ZOOM_RATE_LIMITED" : response.status === 400 ? "ZOOM_INVALID_REQUEST" : "ZOOM_REQUEST_FAILED";
+      const message = response.status === 403 ? "Zoom denied this request. Check the app scopes, meeting permissions and account plan." : response.status === 404 ? "Zoom could not find that meeting or recording." : response.status === 429 ? "Zoom is rate-limiting requests. Wait briefly and try again." : response.status === 400 ? "Zoom rejected the meeting details. Check the meeting ID, date, duration and settings." : "Zoom could not complete that request.";
+      throw new AppError(message, status, code);
+    }
     return payload as Record<string, unknown>;
   },
   async me(userId: string) { return this.apiRequest(userId, "/users/me"); },
@@ -240,14 +245,14 @@ export const zoomService = {
   async transcript(userId: string, meetingId: string) {
     const info = await this.apiRequest(userId, "/meetings/" + meetingPathId(meetingId) + "/transcript");
     const downloadUrl = typeof info.download_url === "string" ? info.download_url : "";
-    if (!downloadUrl) return info;
+    const { download_url: _downloadUrl, ...safeInfo } = info;
+    if (!downloadUrl) return safeInfo;
     let parsedDownloadUrl: URL;
-    try { parsedDownloadUrl = new URL(downloadUrl); } catch { return info; }
-    if (parsedDownloadUrl.protocol !== "https:" || !(parsedDownloadUrl.hostname === "zoom.us" || parsedDownloadUrl.hostname.endsWith(".zoom.us"))) return info;
+    try { parsedDownloadUrl = new URL(downloadUrl); } catch { return safeInfo; }
+    if (parsedDownloadUrl.protocol !== "https:" || !(parsedDownloadUrl.hostname === "zoom.us" || parsedDownloadUrl.hostname.endsWith(".zoom.us"))) return safeInfo;
     const token = await this.accessTokenFor(userId);
     const response = await fetch(downloadUrl, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20_000) });
     if (!response.ok) throw new AppError("Zoom returned transcript metadata but the transcript file could not be downloaded.", response.status === 429 ? 429 : response.status >= 500 ? 502 : response.status, "ZOOM_TRANSCRIPT_DOWNLOAD_FAILED");
-    const { download_url: _downloadUrl, ...safeInfo } = info;
     return { ...safeInfo, transcript: (await response.text()).slice(0, 200_000) };
   }
 };
