@@ -123,6 +123,19 @@ export const trelloService = {
     return decrypt(account.accessTokenEnc);
   },
 
+  async revokeAccount(userId: string, accountId: string) {
+    ensureConfigured();
+    const account = await prisma.connectedAccount.findFirst({ where: { id: accountId, userId, provider: ConnectedProvider.TRELLO } });
+    if (!account?.accessTokenEnc) return;
+    const token = decrypt(account.accessTokenEnc);
+    const url = new URL("https://api.trello.com/1/tokens/" + encodeURIComponent(token));
+    url.searchParams.set("key", env.TRELLO_API_KEY);
+    const response = await fetch(url, { method: "DELETE", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+    if (!response.ok && response.status !== 404 && response.status !== 401) {
+      throw new AppError("MAX could not revoke the Trello token. Retry the unlink operation.", response.status >= 500 ? 502 : 400, "TRELLO_REVOKE_FAILED");
+    }
+  },
+
   async apiRequest(userId: string, path: string, method = "GET", body?: Record<string, unknown>) {
     const token = await this.accessTokenFor(userId);
     const url = new URL("https://api.trello.com/1" + path);
