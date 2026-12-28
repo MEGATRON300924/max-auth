@@ -9,6 +9,7 @@ import { personalizationController } from "../controllers/personalization.contro
 import { internalGoogleController } from "../controllers/internalGoogle.controller";
 import { internalNotionController } from "../controllers/internalNotion.controller";
 import { internalSlackController } from "../controllers/internalSlack.controller";
+import { internalTrelloController } from "../controllers/internalTrello.controller";
 import { internalSpotifyController } from "../controllers/internalSpotify.controller";
 import { tiktokService } from "../services/tiktok.service";
 import { escapeEmailHtml, mailService } from "../services/mail.service";
@@ -101,6 +102,17 @@ router.get("/identity/discord/:providerAccountId", authenticateMaxServiceToken, 
 });
 
 router.use("/users/:userId", authenticateMaxService);
+
+router.get("/users/:userId/trello/me", internalTrelloController.me);
+router.get("/users/:userId/trello/boards", internalTrelloController.boards);
+router.get("/users/:userId/trello/boards/:boardId/lists", internalTrelloController.lists);
+router.get("/users/:userId/trello/boards/:boardId/cards", internalTrelloController.cards);
+router.get("/users/:userId/trello/cards/:cardId", internalTrelloController.card);
+router.post("/users/:userId/trello/search", internalTrelloController.search);
+router.post("/users/:userId/trello/cards", internalTrelloController.createCard);
+router.patch("/users/:userId/trello/cards/:cardId", internalTrelloController.updateCard);
+router.post("/users/:userId/trello/cards/:cardId/comments", internalTrelloController.comment);
+router.post("/users/:userId/trello/cards/:cardId/archive", internalTrelloController.archive);
 
 const schoolLogoVerifySchema = z.object({
   publicId: z.string().trim().min(1).max(255),

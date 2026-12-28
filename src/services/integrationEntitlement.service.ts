@@ -42,6 +42,7 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/tiktok(?:\/.*)?$/, integrationId: "tiktok" },
   { pattern: /^\/linear\/issues(?:\/[^/]+)?(?:\/comments)?$/, integrationId: "linear" },
   { pattern: /^\/linear\/(?:me|teams|projects|cycles)(?:\/.*)?$/, integrationId: "linear" },
+  { pattern: /^\/trello\/(?:me|search|boards(?:\/[^/]+\/(?:lists|cards))?|cards(?:\/[^/]+)?)(?:\/comments|\/archive)?$/, integrationId: "trello" },
   { pattern: /^\/microsoft(?:\/.*)?$/, integrationId: "microsoft_365" }
 ];
 
@@ -59,6 +60,12 @@ export function getIntegrationRuleForRequest(path: string, method: string): { in
   }
   if (normalizedMethod === "GET" || normalizedMethod === "HEAD" || normalizedMethod === "OPTIONS") {
     return { integrationId: rule.integrationId, permission: "READ" };
+  }
+  if (normalizedPath === "/trello/search") {
+    return { integrationId: rule.integrationId, permission: "READ" };
+  }
+  if (normalizedPath.endsWith("/archive")) {
+    return { integrationId: rule.integrationId, permission: "EXECUTE" };
   }
   if (normalizedMethod === "DELETE") {
     return { integrationId: rule.integrationId, permission: "EXECUTE" };
