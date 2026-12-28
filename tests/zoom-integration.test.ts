@@ -11,6 +11,7 @@ describe("Zoom integration permissions", () => {
     expect(getIntegrationRuleForRequest("/zoom/meetings", "GET")).toEqual({ integrationId: "zoom", permission: "READ" });
     expect(getIntegrationRuleForRequest("/zoom/meetings/123456789", "GET")).toEqual({ integrationId: "zoom", permission: "READ" });
     expect(getIntegrationRuleForRequest("/zoom/meetings/123456789/transcript", "GET")).toEqual({ integrationId: "zoom", permission: "READ" });
+    expect(getIntegrationRuleForRequest("/zoom/meetings/123456789/participants", "GET")).toEqual({ integrationId: "zoom", permission: "READ" });
     expect(getIntegrationRuleForRequest("/zoom/recordings", "GET")).toEqual({ integrationId: "zoom", permission: "READ" });
   });
   it("classifies meeting creation and updates as WRITE and cancellation as EXECUTE", () => {
