@@ -11,7 +11,7 @@ import { integrationEntitlementService } from "./integrationEntitlement.service"
 const AUTHORIZE_URL = "https://linear.app/oauth/authorize";
 const TOKEN_URL = "https://api.linear.app/oauth/token";
 const GRAPHQL_URL = "https://api.linear.app/graphql";
-const SCOPES = ["read", "write"];
+const SCOPES = ["read", "issues:create", "comments:create"];
 const STATE_TTL_MS = 10 * 60 * 1000;
 const REFRESH_EARLY_MS = 2 * 60 * 1000;
 
