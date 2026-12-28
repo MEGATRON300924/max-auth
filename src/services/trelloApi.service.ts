@@ -37,7 +37,7 @@ export const trelloApiService = {
     await integrationEntitlementService.authorize(userId, "trello", "WRITE");
     if (input.name !== undefined && (!input.name.trim() || input.name.length > 500)) throw AppError.badRequest("Card name is invalid.", "TRELLO_INPUT_INVALID");
     if (input.desc !== undefined && input.desc.length > 10000) throw AppError.badRequest("Card description is too long.", "TRELLO_INPUT_INVALID");
-    return trelloService.apiRequest(userId, "/cards/" + safeId(cardId), "PUT", { ...input, idList: input.idList ? safeId(input.idList) : undefined });
+    return trelloService.apiRequest(userId, "/cards/" + safeId(cardId), "PUT", { ...input, due: input.due === null ? "" : input.due, idList: input.idList ? safeId(input.idList) : undefined });
   },
   async comment(userId: string, cardId: string, text: string) {
     await integrationEntitlementService.authorize(userId, "trello", "WRITE");
