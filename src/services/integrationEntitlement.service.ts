@@ -61,6 +61,9 @@ export function getIntegrationRuleForRequest(path: string, method: string): { in
   if (normalizedMethod === "GET" || normalizedMethod === "HEAD" || normalizedMethod === "OPTIONS") {
     return { integrationId: rule.integrationId, permission: "READ" };
   }
+  if (normalizedPath === "/trello/search") {
+    return { integrationId: rule.integrationId, permission: "READ" };
+  }
   if (normalizedPath.endsWith("/archive")) {
     return { integrationId: rule.integrationId, permission: "EXECUTE" };
   }
