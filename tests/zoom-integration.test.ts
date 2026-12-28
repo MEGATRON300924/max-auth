@@ -6,6 +6,8 @@ describe("Zoom integration permissions", () => {
     const definition = getIntegrationDefinition("zoom");
     expect(definition?.status).toBe("AVAILABLE");
     expect(definition?.features.map((feature) => feature.permission)).toEqual(expect.arrayContaining(["READ", "WRITE", "EXECUTE"]));
+    expect(definition?.planAccess.BUSINESS).toBe("FULL");
+    expect(definition?.planAccess.ENTERPRISE).toBe("FULL");
   });
   it("classifies meeting and transcript reads as READ", () => {
     expect(getIntegrationRuleForRequest("/zoom/meetings", "GET")).toEqual({ integrationId: "zoom", permission: "READ" });
