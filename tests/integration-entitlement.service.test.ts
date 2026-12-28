@@ -46,6 +46,20 @@ describe("central integration entitlement resolution", () => {
     expect(home.permissions).toEqual(["READ", "WRITE", "EXECUTE"]);
   });
 
+  it("grants Gmail read-only access on FREE while reserving draft and send for eligible plans", async () => {
+    setEntitlements("FREE");
+    const result = await integrationEntitlementService.resolve("user-free");
+    const gmail = result.integrations.find((item) => item.id === "gmail")!;
+
+    expect(gmail.accessLevel).toBe("BASIC");
+    expect(gmail.permissions).toEqual(["READ"]);
+    await expect(integrationEntitlementService.authorize("user-free", "gmail", "READ")).resolves.toMatchObject({ allowed: true });
+    await expect(integrationEntitlementService.authorize("user-free", "gmail", "WRITE"))
+      .rejects.toMatchObject({ code: "INTEGRATION_PLAN_RESTRICTED" });
+    await expect(integrationEntitlementService.authorize("user-free", "gmail", "EXECUTE"))
+      .rejects.toMatchObject({ code: "INTEGRATION_PLAN_RESTRICTED" });
+  });
+
   it("uses the existing MAX One included entitlement for MAX Code", async () => {
     setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
     const result = await integrationEntitlementService.resolve("user-one");
