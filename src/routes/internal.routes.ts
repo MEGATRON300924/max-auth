@@ -8,6 +8,7 @@ import { authenticateMaxService } from "../middleware/serviceAuthenticate";
 import { personalizationController } from "../controllers/personalization.controller";
 import { internalGoogleController } from "../controllers/internalGoogle.controller";
 import { internalNotionController } from "../controllers/internalNotion.controller";
+import { internalSlackController } from "../controllers/internalSlack.controller";
 import { internalSpotifyController } from "../controllers/internalSpotify.controller";
 import { tiktokService } from "../services/tiktok.service";
 import { escapeEmailHtml, mailService } from "../services/mail.service";
@@ -461,6 +462,14 @@ router.get("/users/:userId/family-status", async (req, res, next) => {
 router.get("/users/:userId/personalization", personalizationController.snapshot);
 router.patch("/users/:userId/personalization", personalizationController.updateProfile);
 router.patch("/users/:userId/personalization/services/:provider", personalizationController.updateServiceSignals);
+
+router.get("/users/:userId/slack/me", internalSlackController.me);
+router.get("/users/:userId/slack/channels", internalSlackController.channels);
+router.get("/users/:userId/slack/users", internalSlackController.users);
+router.get("/users/:userId/slack/channels/:channelId/history", internalSlackController.history);
+router.get("/users/:userId/slack/channels/:channelId/threads/:threadTs", internalSlackController.replies);
+router.post("/users/:userId/slack/search", internalSlackController.search);
+router.post("/users/:userId/slack/messages", internalSlackController.send);
 
 router.get("/users/:userId/notion/me", internalNotionController.me);
 router.post("/users/:userId/notion/search", internalNotionController.search);
