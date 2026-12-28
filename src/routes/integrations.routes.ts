@@ -3,6 +3,7 @@ import { authenticateSubscription } from "../middleware/authenticateSubscription
 import { integrationsController } from "../controllers/integrations.controller";
 import { slackController } from "../controllers/slack.controller";
 import { notionController } from "../controllers/notion.controller";
+import { linearController } from "../controllers/linear.controller";
 import { oauthRateLimiter } from "../middleware/rateLimiter";
 import { integrationEntitlementService } from "../services/integrationEntitlement.service";
 import { AppError } from "../utils/AppError";
@@ -21,14 +22,29 @@ function requireNotionPermission(permission: IntegrationPermission) {
   };
 }
 
-// Slack's registered OAuth redirect URI. The callback validates the one-time
+function requireLinearPermission(permission: IntegrationPermission) {
+  return async (req: import("express").Request, _res: import("express").Response, next: import("express").NextFunction) => {
+    try { await integrationEntitlementService.authorize(req.user!.sub, "linear", permission); return next(); }
+    catch (error) { return next(error); }
+  };
+}
+
+// Slack OAuth callback. The callback validates the one-time
 // state and browser-binding cookie created by the authenticated connect route.
 router.get("/slack/callback", slackController.callback);
 router.get("/notion/callback", notionController.callback);
+router.get("/linear/callback", linearController.callback);
 
 router.use(authenticateSubscription);
 router.get("/slack/connect", oauthRateLimiter, slackController.connect);
 router.get("/notion/connect", oauthRateLimiter, requireNotionPermission("READ"), notionController.connect);
+router.get("/linear/connect", oauthRateLimiter, requireLinearPermission("READ"), linearController.connect);
+router.get("/linear/me", requireLinearPermission("READ"), linearController.me);
+router.get("/linear/teams", requireLinearPermission("READ"), linearController.teams);
+router.get("/linear/issues", requireLinearPermission("READ"), linearController.issues);
+router.post("/linear/issues", requireLinearPermission("WRITE"), linearController.createIssue);
+router.patch("/linear/issues/:issueId", requireLinearPermission("WRITE"), linearController.updateIssue);
+router.post("/linear/issues/:issueId/comments", requireLinearPermission("WRITE"), linearController.createComment);
 router.get("/notion/me", requireNotionPermission("READ"), notionController.me);
 router.post("/notion/search", requireNotionPermission("READ"), notionController.search);
 router.get("/notion/pages/:pageId", requireNotionPermission("READ"), notionController.retrievePage);
