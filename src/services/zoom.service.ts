@@ -15,6 +15,7 @@ const STATE_TTL_MS = 10 * 60 * 1000;
 const SCOPES = [
   "user:read:user",
   "meeting:read:list_upcoming_meetings",
+  "meeting:read:list_meetings",
   "meeting:read:meeting",
   "meeting:write:meeting",
   "meeting:update:meeting",
@@ -23,6 +24,15 @@ const SCOPES = [
   "cloud_recording:read:meeting_transcript"
 ];
 const refreshFlights = new Map<string, Promise<string>>();
+
+function sanitizeMeeting<T extends Record<string, unknown>>(meeting: T): Omit<T, "start_url" | "host_key" | "password"> {
+  const { start_url: _startUrl, host_key: _hostKey, password: _password, ...safe } = meeting;
+  return safe;
+}
+function sanitizeMeetingResponse(payload: Record<string, unknown>) {
+  if (Array.isArray(payload.meetings)) return { ...payload, meetings: payload.meetings.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item))).map(sanitizeMeeting) };
+  return sanitizeMeeting(payload);
+}
 
 type ZoomTokens = { access_token: string; refresh_token?: string; expires_in?: number; scope?: string };
 type ZoomUser = { id?: string; email?: string; first_name?: string; last_name?: string; display_name?: string; type?: number };
@@ -196,15 +206,25 @@ export const zoomService = {
     params.set("type", query.type || "upcoming");
     params.set("page_size", String(Math.min(100, Math.max(1, query.page_size || 30))));
     if (query.next_page_token) params.set("next_page_token", query.next_page_token);
-    return this.apiRequest(userId, "/users/me/meetings?" + params.toString());
+    return sanitizeMeetingResponse(await this.apiRequest(userId, "/users/me/meetings?" + params.toString()));
   },
-  async getMeeting(userId: string, meetingId: string) { return this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId)); },
-  async createMeeting(userId: string, body: Record<string, unknown>) { return this.apiRequest(userId, "/users/me/meetings", "POST", body); },
-  async updateMeeting(userId: string, meetingId: string, body: Record<string, unknown>) { return this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "PATCH", body); },
+  async getMeeting(userId: string, meetingId: string) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId))); },
+  async createMeeting(userId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/users/me/meetings", "POST", body)); },
+  async updateMeeting(userId: string, meetingId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "PATCH", body)); },
   async deleteMeeting(userId: string, meetingId: string) { return this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "DELETE"); },
   async listRecordings(userId: string, query: { from: string; to: string; page_size?: number }) {
     const params = new URLSearchParams({ from: query.from, to: query.to, page_size: String(Math.min(100, Math.max(1, query.page_size || 30))) });
-    return this.apiRequest(userId, "/users/me/recordings?" + params.toString());
+    const payload = await this.apiRequest(userId, "/users/me/recordings?" + params.toString());
+    if (Array.isArray(payload.meetings)) payload.meetings = payload.meetings.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+      const meeting = item as Record<string, unknown>;
+      return { ...meeting, recording_files: Array.isArray(meeting.recording_files) ? meeting.recording_files.map((file) => {
+        if (!file || typeof file !== "object" || Array.isArray(file)) return file;
+        const { download_url: _downloadUrl, play_url: _playUrl, ...safeFile } = file as Record<string, unknown>;
+        return safeFile;
+      }) : [] };
+    });
+    return payload;
   },
   async transcript(userId: string, meetingId: string) {
     const info = await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId) + "/transcript");
@@ -216,6 +236,7 @@ export const zoomService = {
     const token = await this.accessTokenFor(userId);
     const response = await fetch(downloadUrl, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20_000) });
     if (!response.ok) throw new AppError("Zoom returned transcript metadata but the transcript file could not be downloaded.", response.status === 429 ? 429 : response.status >= 500 ? 502 : response.status, "ZOOM_TRANSCRIPT_DOWNLOAD_FAILED");
-    return { ...info, transcript: (await response.text()).slice(0, 200_000) };
+    const { download_url: _downloadUrl, ...safeInfo } = info;
+    return { ...safeInfo, transcript: (await response.text()).slice(0, 200_000) };
   }
 };
