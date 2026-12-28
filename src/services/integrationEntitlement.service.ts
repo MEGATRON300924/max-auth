@@ -39,6 +39,8 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/x(?:\/.*)?$/, integrationId: "x" },
   { pattern: /^\/instagram(?:\/.*)?$/, integrationId: "instagram" },
   { pattern: /^\/tiktok(?:\/.*)?$/, integrationId: "tiktok" },
+  { pattern: /^\/linear\/issues(?:\/[^/]+)?(?:\/comments)?$/, integrationId: "linear" },
+  { pattern: /^\/linear\/(?:me|teams|projects|cycles)(?:\/.*)?$/, integrationId: "linear" },
   { pattern: /^\/microsoft(?:\/.*)?$/, integrationId: "microsoft_365" }
 ];
 
