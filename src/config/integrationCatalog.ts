@@ -170,9 +170,9 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "linear", name: "Linear", category: "developer", provider: "LINEAR",
-    status: "IN_DEVELOPMENT", description: "Manage engineering issues, projects, cycles and comments.",
+    status: "AVAILABLE", description: "Manage engineering issues, projects, cycles and comments.",
     planAccess: personalFull,
-    features: [read("linear.issues.read", "Read issues and projects"), write("linear.issues.manage", "Create and update issues"), write("linear.comments.manage", "Create issue comments"), execute("linear.issues.archive", "Archive issues")]
+    features: [read("linear.issues.read", "Read issues"), read("linear.projects.read", "Read projects"), read("linear.cycles.read", "Read cycles"), write("linear.issues.manage", "Create and update issues"), write("linear.comments.manage", "Create issue comments")]
   },
   {
     id: "paystack", name: "Paystack", category: "productivity", provider: "PAYSTACK",

@@ -84,7 +84,7 @@ describe("central integration entitlement resolution", () => {
   it("keeps the other planned integrations unavailable and non-actionable", async () => {
     setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
     const result = await integrationEntitlementService.resolve("user-one");
-    const requested = ["whatsapp", "slack", "trello", "linear", "paystack", "zoom", "figma", "canva", "hubspot"];
+    const requested = ["whatsapp", "slack", "trello", "paystack", "zoom", "figma", "canva", "hubspot"];
 
     for (const id of requested) {
       const integration = result.integrations.find((item) => item.id === id);
@@ -97,6 +97,16 @@ describe("central integration entitlement resolution", () => {
     const gmail = result.integrations.find((item) => item.id === "gmail");
     expect(gmail).toBeDefined();
     expect(gmail!.status).toBe("AVAILABLE");
+  });
+
+  it("makes Linear available with read and write permissions for eligible plans", async () => {
+    setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
+    const result = await integrationEntitlementService.resolve("user-one");
+    const linear = result.integrations.find((item) => item.id === "linear")!;
+
+    expect(linear.status).toBe("AVAILABLE");
+    expect(linear.actionable).toBe(true);
+    expect(linear.permissions).toEqual(["READ", "WRITE"]);
   });
 
   it("makes Notion available with read and write permissions for eligible plans", async () => {

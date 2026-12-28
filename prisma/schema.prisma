@@ -87,6 +87,7 @@ enum ConnectedProvider {
   TIKTOK
   SLACK
   NOTION
+  LINEAR
 }
 
 enum ConnectedAccountStatus {
