@@ -164,7 +164,7 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "trello", name: "Trello", category: "productivity", provider: "TRELLO",
-    status: "IN_DEVELOPMENT", description: "Manage boards, lists, cards, due dates and comments.",
+    status: "AVAILABLE", description: "Manage boards, lists, cards, due dates and comments.",
     planAccess: personalFull,
     features: [read("trello.boards.read", "Read boards and lists"), read("trello.cards.read", "Read cards and comments"), write("trello.cards.manage", "Create and update cards"), execute("trello.cards.archive", "Archive cards")]
   },
