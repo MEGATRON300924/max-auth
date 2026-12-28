@@ -588,12 +588,12 @@ export const connectedAccountsService = {
     if (options.q) params.set("q", options.q);
     if (options.maxResults) params.set("maxResults", String(Math.min(Math.max(options.maxResults, 1), 100)));
     if (options.pageToken) params.set("pageToken", options.pageToken);
-    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages?" + params.toString(), ["https://www.googleapis.com/auth/gmail.modify"]);
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages?" + params.toString(), ["https://www.googleapis.com/auth/gmail.readonly"]);
   },
 
   async getGmailMessage(userId: string, messageId: string, format = "full") {
     if (!messageId.trim()) throw AppError.badRequest("Gmail message ID is required", "GMAIL_MESSAGE_ID_REQUIRED");
-    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages/" + encodeURIComponent(messageId) + "?format=" + encodeURIComponent(format), ["https://www.googleapis.com/auth/gmail.modify"]);
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages/" + encodeURIComponent(messageId) + "?format=" + encodeURIComponent(format), ["https://www.googleapis.com/auth/gmail.readonly"]);
   },
 
   async listGmailDrafts(userId: string, options: { q?: string; maxResults?: number; pageToken?: string } = {}) {
