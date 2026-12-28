@@ -62,7 +62,7 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   {
     id: "gmail", name: "Gmail", category: "productivity", provider: "GOOGLE",
     status: "AVAILABLE", description: "Search, read, draft and send email with granted Gmail permissions.",
-    planAccess: personalFull,
+    planAccess: { FREE: "BASIC", ...personalFull },
     features: [read("email.read", "Search and read email"), write("email.draft", "Create email drafts"), execute("email.send", "Send email")]
   },
   {
