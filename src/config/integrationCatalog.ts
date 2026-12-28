@@ -182,7 +182,7 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "zoom", name: "Zoom", category: "productivity", provider: "ZOOM",
-    status: "IN_DEVELOPMENT", description: "Schedule, manage and retrieve authorised Zoom meetings, cloud recordings and transcripts."
+    status: "AVAILABLE", description: "Schedule, manage and retrieve authorised Zoom meetings, cloud recordings and transcripts."
     planAccess: personalFull,
     features: [read("zoom.meetings.read", "Read meetings and participants"), write("zoom.meetings.manage", "Schedule and update meetings"), read("zoom.recordings.read", "Retrieve authorised recordings and transcripts")]
   },
