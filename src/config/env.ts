@@ -88,6 +88,8 @@ export const env = {
   LINEAR_CLIENT_SECRET: optional("LINEAR_CLIENT_SECRET", ""),
   LINEAR_REDIRECT_URI: optional("LINEAR_REDIRECT_URI", "https://auth.max-ai.name.ng/api/v1/integrations/linear/callback"),
   LINEAR_TOKEN_ENCRYPTION_KEY: optional("LINEAR_TOKEN_ENCRYPTION_KEY", ""),
+  TRELLO_API_KEY: optional("TRELLO_API_KEY", ""),
+  TRELLO_TOKEN_ENCRYPTION_KEY: optional("TRELLO_TOKEN_ENCRYPTION_KEY", ""),
   EMAIL_VERIFICATION_TOKEN_TTL_HOURS: parseInt(optional("EMAIL_VERIFICATION_TOKEN_TTL_HOURS", "24"), 10), PASSWORD_RESET_TOKEN_TTL_MINUTES: parseInt(optional("PASSWORD_RESET_TOKEN_TTL_MINUTES", "30"), 10),
   COOKIE_DOMAIN: cookieDomain,
   COOKIE_SECURE: optional("COOKIE_SECURE", isHttpsApp || isProduction ? "true" : "false") === "true",
