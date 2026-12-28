@@ -17,6 +17,7 @@ const SCOPES = [
   "meeting:read:list_upcoming_meetings",
   "meeting:read:list_meetings",
   "meeting:read:meeting",
+  "meeting:read:list_past_participants",
   "meeting:write:meeting",
   "meeting:update:meeting",
   "meeting:delete:meeting",
@@ -25,6 +26,10 @@ const SCOPES = [
 ];
 const refreshFlights = new Map<string, Promise<string>>();
 
+function meetingPathId(meetingId: string) {
+  const encoded = encodeURIComponent(meetingId);
+  return /\\//.test(meetingId) || meetingId.includes("//") ? encodeURIComponent(encoded) : encoded;
+}
 function sanitizeMeeting<T extends Record<string, unknown>>(meeting: T): Omit<T, "start_url" | "host_key" | "password"> {
   const { start_url: _startUrl, host_key: _hostKey, password: _password, ...safe } = meeting;
   return safe;
@@ -208,7 +213,7 @@ export const zoomService = {
     if (query.next_page_token) params.set("next_page_token", query.next_page_token);
     return sanitizeMeetingResponse(await this.apiRequest(userId, "/users/me/meetings?" + params.toString()));
   },
-  async getMeeting(userId: string, meetingId: string) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId))); },
+  async getMeeting(userId: string, meetingId: string) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + meetingPathId(meetingId))); },
   async createMeeting(userId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/users/me/meetings", "POST", body)); },
   async updateMeeting(userId: string, meetingId: string, body: Record<string, unknown>) { return sanitizeMeetingResponse(await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "PATCH", body)); },
   async deleteMeeting(userId: string, meetingId: string) { return this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId), "DELETE"); },
