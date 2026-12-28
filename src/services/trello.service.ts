@@ -27,7 +27,7 @@ function ensureConfigured() {
   }
 }
 function encryptionKey() {
-  if (!env.TRELLO_TOKEN_ENCRYPTION_KEY) throw new AppError("Trello token encryption is not configured.", 503, "SERVICE_UNAVAILABLE");
+  if (!env.TRELLO_TOKEN_ENCRYPTION_KEY || Buffer.byteLength(env.TRELLO_TOKEN_ENCRYPTION_KEY, "utf8") < 32) throw new AppError("Trello token encryption must be configured with at least 32 bytes of unique secret material.", 503, "SERVICE_UNAVAILABLE");
   return crypto.createHash("sha256").update(env.TRELLO_TOKEN_ENCRYPTION_KEY).digest();
 }
 function encrypt(value: string) {
