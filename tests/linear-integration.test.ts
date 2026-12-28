@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { getIntegrationRuleForRequest } from "../src/services/integrationEntitlement.service";
 
 describe("Linear integration request permissions", () => {
