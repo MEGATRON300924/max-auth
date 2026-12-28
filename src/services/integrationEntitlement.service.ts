@@ -35,6 +35,7 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/youtube-music(?:\/.*)?$/, integrationId: "youtube_music" },
   { pattern: /^\/spotify(?:\/.*)?$/, integrationId: "spotify" },
   { pattern: /^\/discord(?:\/.*)?$/, integrationId: "discord" },
+  { pattern: /^\/slack(?:\/.*)?$/, integrationId: "slack" },
   { pattern: /^\/github(?:\/.*)?$/, integrationId: "github" },
   { pattern: /^\/x(?:\/.*)?$/, integrationId: "x" },
   { pattern: /^\/instagram(?:\/.*)?$/, integrationId: "instagram" },
