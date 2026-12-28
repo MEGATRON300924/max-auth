@@ -320,7 +320,11 @@ export const connectedAccountsService = {
       throw AppError.unauthorized("Google authorization needs attention. Please reconnect Google.", "GOOGLE_REAUTH_REQUIRED");
     }
     const granted = new Set((account.scope || "").split(/\s+/).filter(Boolean));
-    const missing = requiredScopes.filter((scope) => !granted.has(scope));
+    const gmailModifyScope = "https://www.googleapis.com/auth/gmail.modify";
+    const scopeGranted = (scope: string) => granted.has(scope) || (
+      scope === "https://www.googleapis.com/auth/gmail.readonly" && granted.has(gmailModifyScope)
+    );
+    const missing = requiredScopes.filter((scope) => !scopeGranted(scope));
     if (missing.length) throw AppError.badRequest("Google access has not been granted for: " + missing.join(", "), "GOOGLE_SCOPE_REQUIRED", { missingScopes: missing });
 
     let accessToken = googleDecrypt(account.accessTokenEnc);
