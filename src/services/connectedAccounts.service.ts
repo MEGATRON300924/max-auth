@@ -162,7 +162,7 @@ export const connectedAccountsService = {
     const account = await prisma.connectedAccount.findUnique({ where: { id: connectedAccountId } });
     if (!account || account.userId !== userId) throw AppError.notFound("Connected account not found");
     if (account.provider === ConnectedProvider.ZOOM) {
-      try { await zoomService.revoke(userId); }
+      try { await zoomService.revoke(userId, account.id); }
       catch (error) { console.warn("[Zoom unlink] Provider revocation failed; removing local credentials anyway.", error instanceof Error ? error.name : "unknown_error"); }
     }
     await prisma.connectedAccount.delete({ where: { id: connectedAccountId } });
