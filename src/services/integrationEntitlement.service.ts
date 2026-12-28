@@ -42,7 +42,7 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/tiktok(?:\/.*)?$/, integrationId: "tiktok" },
   { pattern: /^\/linear\/issues(?:\/[^/]+)?(?:\/comments)?$/, integrationId: "linear" },
   { pattern: /^\/linear\/(?:me|teams|projects|cycles)(?:\/.*)?$/, integrationId: "linear" },
-  { pattern: /^\/trello\/(?:me|boards(?:\/[^/]+\/(?:lists|cards))?|cards(?:\/[^/]+)?)(?:\/comments|\/archive)?$/, integrationId: "trello" },
+  { pattern: /^\/trello\/(?:me|search|boards(?:\/[^/]+\/(?:lists|cards))?|cards(?:\/[^/]+)?)(?:\/comments|\/archive)?$/, integrationId: "trello" },
   { pattern: /^\/microsoft(?:\/.*)?$/, integrationId: "microsoft_365" }
 ];
 
