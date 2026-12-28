@@ -320,7 +320,11 @@ export const connectedAccountsService = {
       throw AppError.unauthorized("Google authorization needs attention. Please reconnect Google.", "GOOGLE_REAUTH_REQUIRED");
     }
     const granted = new Set((account.scope || "").split(/\s+/).filter(Boolean));
-    const missing = requiredScopes.filter((scope) => !granted.has(scope));
+    const gmailModifyScope = "https://www.googleapis.com/auth/gmail.modify";
+    const scopeGranted = (scope: string) => granted.has(scope) || (
+      scope === "https://www.googleapis.com/auth/gmail.readonly" && granted.has(gmailModifyScope)
+    );
+    const missing = requiredScopes.filter((scope) => !scopeGranted(scope));
     if (missing.length) throw AppError.badRequest("Google access has not been granted for: " + missing.join(", "), "GOOGLE_SCOPE_REQUIRED", { missingScopes: missing });
 
     let accessToken = googleDecrypt(account.accessTokenEnc);
@@ -588,12 +592,12 @@ export const connectedAccountsService = {
     if (options.q) params.set("q", options.q);
     if (options.maxResults) params.set("maxResults", String(Math.min(Math.max(options.maxResults, 1), 100)));
     if (options.pageToken) params.set("pageToken", options.pageToken);
-    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages?" + params.toString(), ["https://www.googleapis.com/auth/gmail.modify"]);
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages?" + params.toString(), ["https://www.googleapis.com/auth/gmail.readonly"]);
   },
 
   async getGmailMessage(userId: string, messageId: string, format = "full") {
     if (!messageId.trim()) throw AppError.badRequest("Gmail message ID is required", "GMAIL_MESSAGE_ID_REQUIRED");
-    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages/" + encodeURIComponent(messageId) + "?format=" + encodeURIComponent(format), ["https://www.googleapis.com/auth/gmail.modify"]);
+    return this.googleApiRequest(userId, "https://gmail.googleapis.com", "/gmail/v1/users/me/messages/" + encodeURIComponent(messageId) + "?format=" + encodeURIComponent(format), ["https://www.googleapis.com/auth/gmail.readonly"]);
   },
 
   async listGmailDrafts(userId: string, options: { q?: string; maxResults?: number; pageToken?: string } = {}) {
