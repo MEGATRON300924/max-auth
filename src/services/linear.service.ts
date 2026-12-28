@@ -195,6 +195,14 @@ export const linearService = {
     await integrationEntitlementService.authorize(userId, "linear", "READ");
     return linearRequest(userId, "{ teams { nodes { id name key description } } }");
   },
+  async projects(userId: string) {
+    await integrationEntitlementService.authorize(userId, "linear", "READ");
+    return linearRequest(userId, "{ projects { nodes { id name description state url } } }");
+  },
+  async cycles(userId: string) {
+    await integrationEntitlementService.authorize(userId, "linear", "READ");
+    return linearRequest(userId, "{ cycles { nodes { id name number startsAt endsAt progress team { id name key } } } }");
+  },
   async issues(userId: string, input: { first?: number; after?: string; filter?: Record<string, unknown> }) {
     await integrationEntitlementService.authorize(userId, "linear", "READ");
     return linearRequest(userId, "query Issues($first: Int, $after: String, $filter: IssueFilter) { issues(first: $first, after: $after, filter: $filter) { nodes { id identifier title description url priority state { id name } assignee { id name } team { id name key } project { id name } createdAt updatedAt } pageInfo { hasNextPage endCursor } } }", {
