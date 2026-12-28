@@ -112,7 +112,6 @@ async function linearRequest(userId: string, query: string, variables: Record<st
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query, variables }),
-    cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
   const payload: any = await response.json().catch(() => ({}));
