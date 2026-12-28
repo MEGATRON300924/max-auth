@@ -42,13 +42,13 @@ function requireLinearPermission(permission: IntegrationPermission) {
 router.get("/slack/callback", slackController.callback);
 router.get("/notion/callback", notionController.callback);
 router.get("/linear/callback", linearController.callback);
+router.get("/trello/callback", trelloController.callback);
 
 router.use(authenticateSubscription);
 router.get("/slack/connect", oauthRateLimiter, slackController.connect);
 router.get("/notion/connect", oauthRateLimiter, requireNotionPermission("READ"), notionController.connect);
 router.get("/linear/connect", oauthRateLimiter, requireLinearPermission("READ"), linearController.connect);
 router.get("/trello/connect", oauthRateLimiter, requireTrelloPermission("READ"), trelloController.connect);
-router.post("/trello/complete", oauthRateLimiter, requireTrelloPermission("READ"), trelloController.complete);
 router.get("/linear/me", requireLinearPermission("READ"), linearController.me);
 router.get("/linear/teams", requireLinearPermission("READ"), linearController.teams);
 router.get("/linear/projects", requireLinearPermission("READ"), linearController.projects);
