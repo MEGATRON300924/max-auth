@@ -1,7 +1,6 @@
 import crypto from "crypto";
 import { Request } from "express";
 import { prisma } from "../database/prisma";
-import { trelloService } from "./trello.service";
 import { linkConnectedAccount } from "./connectedAccountLink.service";
 import { ConnectedProvider } from "@prisma/client";
 import { AppError } from "../utils/AppError";
@@ -161,7 +160,6 @@ export const connectedAccountsService = {
   async unlink(userId: string, connectedAccountId: string, ctx: { ipAddress?: string; userAgent?: string }) {
     const account = await prisma.connectedAccount.findUnique({ where: { id: connectedAccountId } });
     if (!account || account.userId !== userId) throw AppError.notFound("Connected account not found");
-    if (account.provider === "TRELLO") await trelloService.revokeAccount(userId, connectedAccountId);
     await prisma.connectedAccount.delete({ where: { id: connectedAccountId } });
     await auditService.record("CONNECTED_ACCOUNT_UNLINKED", { userId, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { provider: account.provider } });
   },
