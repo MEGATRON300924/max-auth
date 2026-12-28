@@ -24,6 +24,11 @@ export const trelloApiService = {
     await integrationEntitlementService.authorize(userId, "trello", "READ");
     return trelloService.apiRequest(userId, "/boards/" + safeId(boardId) + "/cards?filter=open&fields=id,name,desc,idList,idBoard,due,dueComplete,url,closed&limit=" + Math.min(100, Math.max(1, limit)));
   },
+  async searchCards(userId: string, query: string, limit = 50) {
+    await integrationEntitlementService.authorize(userId, "trello", "READ");
+    const params = new URLSearchParams({ query: query.trim(), modelTypes: "cards", cards_limit: String(Math.min(100, Math.max(1, limit))), card_fields: "id,name,desc,idList,idBoard,due,dueComplete,url,closed" });
+    return trelloService.apiRequest(userId, "/search?" + params.toString());
+  },
   async card(userId: string, cardId: string) {
     await integrationEntitlementService.authorize(userId, "trello", "READ");
     return trelloService.apiRequest(userId, "/cards/" + safeId(cardId) + "?fields=id,name,desc,idList,idBoard,due,dueComplete,url,closed");
