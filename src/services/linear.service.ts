@@ -75,7 +75,19 @@ async function accessTokenFor(userId: string) {
       throw AppError.unauthorized("Your Linear connection needs to be reconnected.", "LINEAR_REAUTH_REQUIRED");
     }
     const oldRefreshTokenEnc = account.refreshTokenEnc;
-    const token = await exchangeToken(new URLSearchParams({ grant_type: "refresh_token", refresh_token: decrypt(oldRefreshTokenEnc) }));
+    let token: any;
+    try {
+      token = await exchangeToken(new URLSearchParams({ grant_type: "refresh_token", refresh_token: decrypt(oldRefreshTokenEnc) }));
+    } catch (error) {
+      // A concurrent request may already have rotated this refresh token. Reuse
+      // the persisted replacement instead of failing a request unnecessarily.
+      const latest = await prisma.connectedAccount.findUnique({ where: { id: account.id } });
+      if (latest?.status === "CONNECTED" && latest.accessTokenEnc && latest.refreshTokenEnc !== oldRefreshTokenEnc &&
+          (!latest.tokenExpiresAt || latest.tokenExpiresAt.getTime() > Date.now() + 30_000)) {
+        return decrypt(latest.accessTokenEnc);
+      }
+      throw error;
+    }
     const nextExpiry = new Date(Date.now() + Math.max(60, Number(token.expires_in) || 86400) * 1000);
     const updated = await prisma.connectedAccount.updateMany({
       where: { id: account.id, refreshTokenEnc: oldRefreshTokenEnc },
