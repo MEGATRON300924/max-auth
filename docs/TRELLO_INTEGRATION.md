@@ -1,31 +1,41 @@
 # Trello integration setup
 
-MAX Auth uses Trello's token authorization route. The Trello API key identifies the MAX Power-Up; each user separately approves MAX and receives a private, user-scoped token. MAX Auth encrypts that token at rest and never returns it to MAX Backend or MAX Chat.
+MAX Auth uses Trello's confidential OAuth 2.0 authorization-code flow with PKCE. This is Trello's recommended flow for user-facing apps that have a backend. MAX Auth exchanges authorization codes server-side, encrypts user tokens at rest, and keeps all provider credentials out of MAX Backend and MAX Chat.
 
 ## Required MAX Auth environment variables
 
-- `TRELLO_API_KEY`: the API key from the MAX Power-Up's Trello Auth settings.
-- `TRELLO_TOKEN_ENCRYPTION_KEY`: a unique, random secret of at least 32 bytes used to encrypt user tokens.
+- `TRELLO_CLIENT_ID`: OAuth 2.0 client ID from the Trello app's OAuth 2.0 settings.
+- `TRELLO_CLIENT_SECRET`: confidential-client secret. Keep it only in MAX Auth.
+- `TRELLO_REDIRECT_URI`: `https://auth.max-ai.name.ng/api/v1/integrations/trello/callback`. It must exactly match a callback URL configured in Trello.
+- `TRELLO_TOKEN_ENCRYPTION_KEY`: unique cryptographically random secret (at least 32 bytes) used to encrypt access and rotating refresh tokens.
 
-The user token is requested with `read,write` scopes and a 30-day expiry. MAX does not request the Trello `account` scope because it is not needed for board and card operations. There is no refresh token for this authorization flow; MAX marks an expired/revoked token as reconnect-required.
+## Trello OAuth 2.0 app configuration
 
-## Trello Power-Up configuration
+1. Open the Trello app administration page and select the MAX app.
+2. Open the **OAuth 2.0** tab and configure the app as a **Confidential** client.
+3. Add this callback URL exactly: `https://auth.max-ai.name.ng/api/v1/integrations/trello/callback`.
+4. Enable these scopes in the Trello OAuth 2.0 client configuration:
+   - `read:member:trello`
+   - `read:board:trello`
+   - `write:board:trello`
+5. Add the client ID, client secret, callback URL and token encryption key to the MAX Auth Render environment.
+6. Deploy MAX Auth and run the Trello provider migration.
 
-1. Create or open the MAX Power-Up in Trello's Power-Up administration.
-2. Generate an API key in the Trello Auth settings.
-3. Add the allowed origin `https://myaccount.max-ai.name.ng`.
-4. Add the API key and a unique encryption key to the MAX Auth Render environment.
-5. Deploy MAX Auth and run the Trello provider migration.
+MAX requests `offline_access` during authorization to receive a rotating refresh token. This special scope is requested in the authorization URL and does not need to be enabled in the Trello scope configuration.
 
-The return page is `https://myaccount.max-ai.name.ng/connected-apps/trello/callback`. Trello returns the token in the URL fragment; the callback removes the fragment from browser history immediately and posts the token over the authenticated, browser-bound MAX Auth session. The callback origin must match a Trello allowed origin.
-
-For local development, add the local account-dashboard origin to the Power-Up's allowed origins and configure the local MAX Auth frontend URL accordingly.
-
-## Security and lifecycle
+## OAuth and token lifecycle
 
 - OAuth state is random, one-time, hashed in the database and expires after ten minutes.
-- The callback is bound to the browser using the existing short-lived HttpOnly MAX Auth cookie.
-- Trello tokens are encrypted with AES-256-GCM and scoped to the MAX user.
-- The API key is server configuration; user tokens are never placed in MAX Backend configuration.
-- Read operations are entitlement-checked. Mutations require WRITE; archiving requires EXECUTE and MAX Backend confirmation.
-- Unlinking revokes the token with Trello before deleting the local connected-account record.
+- PKCE uses S256; the verifier is encrypted and stored server-side.
+- The callback is hosted on MAX Auth and bound to the browser using the short-lived HttpOnly MAX Auth cookie.
+- Authorization codes are exchanged server-side at Atlassian's OAuth token endpoint.
+- Access and refresh tokens are encrypted with AES-256-GCM.
+- Access tokens are refreshed before expiry. Trello rotates refresh tokens, so MAX atomically replaces each refresh token and handles concurrent refresh attempts.
+- If a refresh token is expired or rejected, the connection is marked reconnect-required.
+- Unlinking removes the stored local credentials. Users can also revoke the app's authorization from their Atlassian account's connected-app settings.
+
+## Permissions
+
+- Read operations use `read:member:trello` and `read:board:trello`.
+- Card creation, edits and comments use `write:board:trello`.
+- MAX Backend requires explicit confirmation before creating, editing, commenting on or archiving cards.
