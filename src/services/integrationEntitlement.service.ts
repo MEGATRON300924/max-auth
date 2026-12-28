@@ -88,7 +88,7 @@ export const integrationEntitlementService = {
         : definition.entitlementKey === "MAX_CODE"
           ? (maxCode.enabled ? "FULL" : "NONE")
           : (definition.planAccess[planCode] || "NONE");
-      if (!(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"] as string[]).includes(planCode)) {
+      if (!(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE", "BUSINESS", "ENTERPRISE"] as string[]).includes(planCode)) {
         accessLevel = "NONE";
       }
       const permissions = definition.status === "AVAILABLE" && !requiresOrganisationEntitlement
