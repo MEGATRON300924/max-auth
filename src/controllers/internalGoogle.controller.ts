@@ -130,6 +130,46 @@ export const internalGoogleController = {
     catch (err) { next(err); }
   },
 
+  async gmailDrafts(req: Request, res: Response, next: NextFunction) {
+    try {
+      return ok(res, { drafts: await connectedAccountsService.listGmailDrafts(req.params.userId, {
+        q: typeof req.query.q === "string" ? req.query.q : undefined,
+        maxResults: typeof req.query.maxResults === "string" ? Number(req.query.maxResults) : undefined,
+        pageToken: typeof req.query.pageToken === "string" ? req.query.pageToken : undefined,
+      }) });
+    } catch (err) { next(err); }
+  },
+
+  async gmailDraft(req: Request, res: Response, next: NextFunction) {
+    try {
+      return ok(res, { draft: await connectedAccountsService.getGmailDraft(req.params.userId, req.params.draftId, typeof req.query.format === "string" ? req.query.format : "full") });
+    } catch (err) { next(err); }
+  },
+
+  async gmailCreateDraft(req: Request, res: Response, next: NextFunction) {
+    try {
+      return ok(res, { draft: await connectedAccountsService.createGmailDraft(req.params.userId, String(req.body?.raw || ""), typeof req.body?.threadId === "string" ? req.body.threadId : undefined) }, 201);
+    } catch (err) { next(err); }
+  },
+
+  async gmailUpdateDraft(req: Request, res: Response, next: NextFunction) {
+    try {
+      return ok(res, { draft: await connectedAccountsService.updateGmailDraft(req.params.userId, req.params.draftId, String(req.body?.raw || ""), typeof req.body?.threadId === "string" ? req.body.threadId : undefined) });
+    } catch (err) { next(err); }
+  },
+
+  async gmailSendDraft(req: Request, res: Response, next: NextFunction) {
+    try {
+      return ok(res, { message: await connectedAccountsService.sendGmailDraft(req.params.userId, req.params.draftId) });
+    } catch (err) { next(err); }
+  },
+
+  async gmailDeleteDraft(req: Request, res: Response, next: NextFunction) {
+    try {
+      return ok(res, await connectedAccountsService.deleteGmailDraft(req.params.userId, req.params.draftId));
+    } catch (err) { next(err); }
+  },
+
   async gmailSend(req: Request, res: Response, next: NextFunction) {
     try { return ok(res, { message: await connectedAccountsService.sendGmailMessage(req.params.userId, String(req.body?.raw || "")) }); }
     catch (err) { next(err); }
