@@ -193,9 +193,9 @@ export const zoomService = {
     return payload as Record<string, unknown>;
   },
   async me(userId: string) { return this.apiRequest(userId, "/users/me"); },
-  async revoke(userId: string) {
+  async revoke(userId: string, accountId: string) {
     ensureConfigured();
-    const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.ZOOM } });
+    const account = await prisma.connectedAccount.findFirst({ where: { id: accountId, userId, provider: ConnectedProvider.ZOOM } });
     if (!account?.accessTokenEnc) return;
     const credentials = Buffer.from(env.ZOOM_CLIENT_ID + ":" + env.ZOOM_CLIENT_SECRET).toString("base64");
     const response = await fetch("https://zoom.us/oauth/revoke", { method: "POST", headers: { Authorization: "Basic " + credentials, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ token: decrypt(account.accessTokenEnc) }).toString(), signal: AbortSignal.timeout(10_000) });
