@@ -4,6 +4,7 @@ import { integrationsController } from "../controllers/integrations.controller";
 import { slackController } from "../controllers/slack.controller";
 import { notionController } from "../controllers/notion.controller";
 import { linearController } from "../controllers/linear.controller";
+import { trelloController } from "../controllers/trello.controller";
 import { oauthRateLimiter } from "../middleware/rateLimiter";
 import { integrationEntitlementService } from "../services/integrationEntitlement.service";
 import { AppError } from "../utils/AppError";
@@ -19,6 +20,13 @@ function requireNotionPermission(permission: IntegrationPermission) {
     } catch (error) {
       return next(error);
     }
+  };
+}
+
+function requireTrelloPermission(permission: IntegrationPermission) {
+  return async (req: import("express").Request, _res: import("express").Response, next: import("express").NextFunction) => {
+    try { await integrationEntitlementService.authorize(req.user!.sub, "trello", permission); return next(); }
+    catch (error) { return next(error); }
   };
 }
 
@@ -39,6 +47,8 @@ router.use(authenticateSubscription);
 router.get("/slack/connect", oauthRateLimiter, slackController.connect);
 router.get("/notion/connect", oauthRateLimiter, requireNotionPermission("READ"), notionController.connect);
 router.get("/linear/connect", oauthRateLimiter, requireLinearPermission("READ"), linearController.connect);
+router.get("/trello/connect", oauthRateLimiter, requireTrelloPermission("READ"), trelloController.connect);
+router.post("/trello/complete", oauthRateLimiter, requireTrelloPermission("READ"), trelloController.complete);
 router.get("/linear/me", requireLinearPermission("READ"), linearController.me);
 router.get("/linear/teams", requireLinearPermission("READ"), linearController.teams);
 router.get("/linear/projects", requireLinearPermission("READ"), linearController.projects);
