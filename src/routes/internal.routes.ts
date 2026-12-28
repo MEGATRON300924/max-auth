@@ -518,6 +518,13 @@ router.put("/users/:userId/google/sheets/:spreadsheetId/values", internalGoogleC
 router.get("/users/:userId/google/slides/:presentationId", internalGoogleController.slides);
 router.post("/users/:userId/google/slides/:presentationId/batchUpdate", internalGoogleController.updateSlides);
 
+router.get("/users/:userId/google/gmail/drafts", internalGoogleController.gmailDrafts);
+router.get("/users/:userId/google/gmail/drafts/:draftId", internalGoogleController.gmailDraft);
+router.post("/users/:userId/google/gmail/drafts", internalGoogleController.gmailCreateDraft);
+router.put("/users/:userId/google/gmail/drafts/:draftId", internalGoogleController.gmailUpdateDraft);
+router.post("/users/:userId/google/gmail/drafts/:draftId/send", internalGoogleController.gmailSendDraft);
+router.delete("/users/:userId/google/gmail/drafts/:draftId", internalGoogleController.gmailDeleteDraft);
+
 router.get("/users/:userId/google/gmail/messages", internalGoogleController.gmailMessages);
 router.get("/users/:userId/google/gmail/messages/:messageId", internalGoogleController.gmailMessage);
 router.post("/users/:userId/google/gmail/messages/send", internalGoogleController.gmailSend);
