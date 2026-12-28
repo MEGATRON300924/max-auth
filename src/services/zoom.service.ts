@@ -183,6 +183,14 @@ export const zoomService = {
     return payload as Record<string, unknown>;
   },
   async me(userId: string) { return this.apiRequest(userId, "/users/me"); },
+  async revoke(userId: string) {
+    ensureConfigured();
+    const account = await prisma.connectedAccount.findFirst({ where: { userId, provider: ConnectedProvider.ZOOM } });
+    if (!account?.accessTokenEnc) return;
+    const credentials = Buffer.from(env.ZOOM_CLIENT_ID + ":" + env.ZOOM_CLIENT_SECRET).toString("base64");
+    const response = await fetch("https://zoom.us/oauth/revoke", { method: "POST", headers: { Authorization: "Basic " + credentials, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ token: decrypt(account.accessTokenEnc) }).toString(), signal: AbortSignal.timeout(10_000) });
+    if (!response.ok && response.status !== 401) throw new AppError("Zoom could not revoke the connected authorization. Try unlinking again.", response.status >= 500 ? 502 : 503, "ZOOM_REVOKE_FAILED");
+  },
   async listMeetings(userId: string, query: { type?: string; page_size?: number; next_page_token?: string }) {
     const params = new URLSearchParams();
     params.set("type", query.type || "upcoming");
@@ -201,7 +209,10 @@ export const zoomService = {
   async transcript(userId: string, meetingId: string) {
     const info = await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingId) + "/transcript");
     const downloadUrl = typeof info.download_url === "string" ? info.download_url : "";
-    if (!downloadUrl || !downloadUrl.startsWith("https://")) return info;
+    if (!downloadUrl) return info;
+    let parsedDownloadUrl: URL;
+    try { parsedDownloadUrl = new URL(downloadUrl); } catch { return info; }
+    if (parsedDownloadUrl.protocol !== "https:" || !(parsedDownloadUrl.hostname === "zoom.us" || parsedDownloadUrl.hostname.endsWith(".zoom.us"))) return info;
     const token = await this.accessTokenFor(userId);
     const response = await fetch(downloadUrl, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20_000) });
     if (!response.ok) throw new AppError("Zoom returned transcript metadata but the transcript file could not be downloaded.", response.status === 429 ? 429 : response.status >= 500 ? 502 : response.status, "ZOOM_TRANSCRIPT_DOWNLOAD_FAILED");
