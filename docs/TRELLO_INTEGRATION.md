@@ -30,7 +30,7 @@ MAX requests `offline_access` during authorization to receive a rotating refresh
 - The callback is hosted on MAX Auth and bound to the browser using the short-lived HttpOnly MAX Auth cookie.
 - Authorization codes are exchanged server-side at Atlassian's OAuth token endpoint.
 - Access and refresh tokens are encrypted with AES-256-GCM.
-- Access tokens are refreshed before expiry. Trello rotates refresh tokens, so MAX atomically replaces each refresh token and handles concurrent refresh attempts.
+- Access tokens are refreshed before expiry. Trello rotates refresh tokens on each refresh; refresh tokens expire after 90 days of inactivity. MAX atomically replaces each refresh token and handles concurrent refresh attempts.
 - If a refresh token is expired or rejected, the connection is marked reconnect-required.
 - Unlinking removes the stored local credentials. Users can also revoke the app's authorization from their Atlassian account's connected-app settings.
 
