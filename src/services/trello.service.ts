@@ -36,12 +36,12 @@ function decrypt(value: string) {
 function hashState(value: string) { return crypto.createHash("sha256").update(value).digest("hex"); }
 function randomState() { return crypto.randomBytes(32).toString("base64url"); }
 
-async function trelloRequest(path: string, token: string) {
+async function trelloRequest(path: string, token: string): Promise<{ id?: string; username?: string; fullName?: string }> {
   const url = new URL("https://api.trello.com/1" + path);
   url.searchParams.set("key", env.TRELLO_API_KEY);
   url.searchParams.set("token", token);
   const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
-  const payload = await response.json().catch(() => ({}));
+  const payload = await response.json().catch(() => ({})) as { id?: string; username?: string; fullName?: string };
   if (!response.ok) throw new AppError("Trello could not verify the authorised account.", response.status === 429 ? 429 : response.status >= 500 ? 502 : 400, "TRELLO_IDENTITY_LOOKUP_FAILED");
   return payload;
 }
