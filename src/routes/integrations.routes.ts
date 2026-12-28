@@ -41,6 +41,8 @@ router.get("/notion/connect", oauthRateLimiter, requireNotionPermission("READ"),
 router.get("/linear/connect", oauthRateLimiter, requireLinearPermission("READ"), linearController.connect);
 router.get("/linear/me", requireLinearPermission("READ"), linearController.me);
 router.get("/linear/teams", requireLinearPermission("READ"), linearController.teams);
+router.get("/linear/projects", requireLinearPermission("READ"), linearController.projects);
+router.get("/linear/cycles", requireLinearPermission("READ"), linearController.cycles);
 router.get("/linear/issues", requireLinearPermission("READ"), linearController.issues);
 router.post("/linear/issues", requireLinearPermission("WRITE"), linearController.createIssue);
 router.patch("/linear/issues/:issueId", requireLinearPermission("WRITE"), linearController.updateIssue);
