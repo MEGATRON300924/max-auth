@@ -108,6 +108,7 @@ router.get("/users/:userId/trello/boards", internalTrelloController.boards);
 router.get("/users/:userId/trello/boards/:boardId/lists", internalTrelloController.lists);
 router.get("/users/:userId/trello/boards/:boardId/cards", internalTrelloController.cards);
 router.get("/users/:userId/trello/cards/:cardId", internalTrelloController.card);
+router.post("/users/:userId/trello/search", internalTrelloController.search);
 router.post("/users/:userId/trello/cards", internalTrelloController.createCard);
 router.patch("/users/:userId/trello/cards/:cardId", internalTrelloController.updateCard);
 router.post("/users/:userId/trello/cards/:cardId/comments", internalTrelloController.comment);
