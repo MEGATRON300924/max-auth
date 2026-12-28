@@ -62,6 +62,7 @@ router.get("/zoom/connect", oauthRateLimiter, requireZoomPermission("READ"), zoo
 router.get("/zoom/me", requireZoomPermission("READ"), zoomController.me);
 router.get("/zoom/meetings", requireZoomPermission("READ"), zoomController.meetings);
 router.get("/zoom/meetings/:meetingId", requireZoomPermission("READ"), zoomController.meeting);
+router.get("/zoom/meetings/:meetingId/participants", requireZoomPermission("READ"), zoomController.participants);
 router.post("/zoom/meetings", requireZoomPermission("WRITE"), zoomController.createMeeting);
 router.patch("/zoom/meetings/:meetingId", requireZoomPermission("WRITE"), zoomController.updateMeeting);
 router.delete("/zoom/meetings/:meetingId", requireZoomPermission("EXECUTE"), zoomController.deleteMeeting);
