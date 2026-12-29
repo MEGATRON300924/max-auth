@@ -218,19 +218,22 @@ export const zoomService = {
     if (!account?.providerAccountId) throw AppError.notFound("Connect Zoom before joining a meeting in MAX Chat.", "ZOOM_NOT_CONNECTED");
     await this.accessTokenFor(userId);
 
-    let zak: string | undefined;
     if (role === "host") {
       await integrationEntitlementService.authorize(userId, "zoom", "EXECUTE");
       const meeting = await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingNumber));
       if (String(meeting.host_id || "") !== String(account.providerAccountId)) {
         throw AppError.forbidden("You can only start a meeting hosted by the Zoom account connected to your MAX Account.", "ZOOM_MEETING_HOST_MISMATCH");
       }
-      const zakResponse = await this.apiRequest(userId, "/users/" + encodeURIComponent(account.providerAccountId) + "/token?type=zak");
-      if (typeof zakResponse.token !== "string" || !zakResponse.token) {
-        throw new AppError("Zoom did not return a host access token. Reconnect Zoom and confirm the User > View a user's zak token scope is enabled.", 403, "ZOOM_ZAK_UNAVAILABLE");
-      }
-      zak = zakResponse.token;
     }
+
+    // Attribute every human participant to the Zoom account they connected.
+    // The Meeting SDK's external-meeting policy requires an approved app and a
+    // user ZAK (or the separately authorised OBF flow for bots).
+    const zakResponse = await this.apiRequest(userId, "/users/" + encodeURIComponent(account.providerAccountId) + "/token?type=zak");
+    if (typeof zakResponse.token !== "string" || !zakResponse.token) {
+      throw new AppError("Zoom did not return a user access token. Reconnect Zoom and confirm the User > View a user's zak token scope is enabled.", 403, "ZOOM_ZAK_UNAVAILABLE");
+    }
+    const zak = zakResponse.token;
 
     const generated = createZoomMeetingSdkSignature({
       clientId: sdkClientId,
