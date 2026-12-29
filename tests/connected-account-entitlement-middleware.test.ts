@@ -41,7 +41,7 @@ describe("connected account entitlement enforcement middleware", () => {
       active: true,
       client_id: "max_client_OHnbfpb_bEfwe1z9",
       user: { id: "oauth-user", username: "test-user", displayName: "Test User" },
-      scopes: ["connected-apps:read", "profile:write"]
+      scopes: ["connected-apps:read", "connected-apps:write", "profile:write"]
     });
   });
 
