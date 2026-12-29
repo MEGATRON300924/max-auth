@@ -47,7 +47,7 @@ function effectiveAllowedScopes(clientId: string, configured: string[]) {
   ]);
   if (developerClients.has(clientId)) scopes.add("developer:manage");
   if (clientId === "max_client_OHnbfpb_bEfwe1z9") {
-    for (const scope of ["account:read", "profile:write", "memory:read", "memory:write", "connected-apps:read"]) scopes.add(scope);
+    for (const scope of ["account:read", "profile:write", "memory:read", "memory:write", "connected-apps:read", "connected-apps:write"]) scopes.add(scope);
   }
   return [...scopes];
 }
