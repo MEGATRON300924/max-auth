@@ -11,7 +11,14 @@ This document covers the human meeting experience embedded at `https://chat.max-
 5. Under **Scopes**, enable **User → View a user's zak token** (OAuth scope `user:read:token`).
 6. Save the Zoom app changes.
 
-The app's existing `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` are the Meeting SDK Client ID and Client Secret as well. Keep the Client Secret exclusively in MAX Auth; never put it in MAX Chat, browser code, desktop assets, or a repository.
+The Meeting SDK uses the Client ID and Client Secret shown in the Zoom app's **SDK Credentials** section. Do not assume these are identical to the OAuth API credentials already stored in `ZOOM_CLIENT_ID` / `ZOOM_CLIENT_SECRET`. Set these additional MAX Auth environment variables from the SDK Credentials section:
+
+```env
+ZOOM_MEETING_SDK_CLIENT_ID=
+ZOOM_MEETING_SDK_CLIENT_SECRET=
+```
+
+Keep the SDK Client Secret exclusively in MAX Auth; never put it in MAX Chat, browser code, desktop assets, or a repository.
 
 ## Existing Zoom connections
 
