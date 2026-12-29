@@ -7,6 +7,7 @@ import { auditService } from "./audit.service";
 import { env } from "../config/env";
 import { assertOAuthBrowserBinding } from "../security/oauthBrowserBinding";
 import { integrationEntitlementService } from "./integrationEntitlement.service";
+import { createZoomMeetingSdkSignature } from "./zoomMeetingSdk.service";
 
 const AUTHORIZE_URL = "https://zoom.us/oauth/authorize";
 const TOKEN_URL = "https://zoom.us/oauth/token";
@@ -14,6 +15,7 @@ const API_URL = "https://api.zoom.us/v2";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const SCOPES = [
   "user:read:user",
+  "user:read:token",
   "meeting:read:list_upcoming_meetings",
   "meeting:read:list_meetings",
   "meeting:read:meeting",
@@ -201,6 +203,51 @@ export const zoomService = {
       throw new AppError(message, status, code);
     }
     return payload as Record<string, unknown>;
+  },
+  async createMeetingSdkSession(userId: string, meetingNumber: string, role: "participant" | "host") {
+    ensureConfigured();
+    const sdkClientId = env.ZOOM_MEETING_SDK_CLIENT_ID;
+    const sdkClientSecret = env.ZOOM_MEETING_SDK_CLIENT_SECRET;
+    if (!sdkClientId || !sdkClientSecret) {
+      throw new AppError("Zoom Meeting SDK credentials are not configured in MAX Auth.", 503, "ZOOM_MEETING_SDK_NOT_CONFIGURED");
+    }
+    const account = await prisma.connectedAccount.findFirst({
+      where: { userId, provider: ConnectedProvider.ZOOM, status: "CONNECTED" },
+      orderBy: { linkedAt: "desc" }
+    });
+    if (!account?.providerAccountId) throw AppError.notFound("Connect Zoom before joining a meeting in MAX Chat.", "ZOOM_NOT_CONNECTED");
+    await this.accessTokenFor(userId);
+
+    if (role === "host") {
+      await integrationEntitlementService.authorize(userId, "zoom", "EXECUTE");
+      const meeting = await this.apiRequest(userId, "/meetings/" + encodeURIComponent(meetingNumber));
+      if (String(meeting.host_id || "") !== String(account.providerAccountId)) {
+        throw AppError.forbidden("You can only start a meeting hosted by the Zoom account connected to your MAX Account.", "ZOOM_MEETING_HOST_MISMATCH");
+      }
+    }
+
+    // Attribute every human participant to the Zoom account they connected.
+    // The Meeting SDK's external-meeting policy requires an approved app and a
+    // user ZAK (or the separately authorised OBF flow for bots).
+    const zakResponse = await this.apiRequest(userId, "/users/" + encodeURIComponent(account.providerAccountId) + "/token?type=zak");
+    if (typeof zakResponse.token !== "string" || !zakResponse.token) {
+      throw new AppError("Zoom did not return a user access token. Reconnect Zoom and confirm the User > View a user's zak token scope is enabled.", 403, "ZOOM_ZAK_UNAVAILABLE");
+    }
+    const zak = zakResponse.token;
+
+    const generated = createZoomMeetingSdkSignature({
+      clientId: sdkClientId,
+      clientSecret: sdkClientSecret,
+      meetingNumber,
+      role: role === "host" ? 1 : 0
+    });
+    return {
+      signature: generated.signature,
+      meetingNumber,
+      role: role === "host" ? 1 : 0,
+      expiresAt: new Date(generated.expiresAt * 1000).toISOString(),
+      ...(zak ? { zak } : {})
+    };
   },
   async me(userId: string) { return this.apiRequest(userId, "/users/me"); },
   async revoke(userId: string, accountId: string) {

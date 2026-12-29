@@ -32,6 +32,12 @@ function safeSettings(value: unknown): Record<string, unknown> {
   if (source.auto_recording !== undefined) { if (!["none", "local", "cloud"].includes(String(source.auto_recording))) throw AppError.badRequest("auto_recording must be none, local or cloud.", "ZOOM_INPUT_INVALID"); allowed.auto_recording = source.auto_recording; }
   return allowed;
 }
+function safeMeetingNumber(value: unknown) {
+  if (typeof value !== "string" || !/^[0-9]{9,11}$/.test(value.trim())) {
+    throw AppError.badRequest("Meeting number must contain 9–11 digits.", "ZOOM_INPUT_INVALID");
+  }
+  return value.trim();
+}
 function safeMeetingId(value: unknown) {
   if (typeof value !== "string" || !value.trim() || value.length > 256 || !/^[A-Za-z0-9_+=\/-]+$/.test(value) || value.includes("..")) throw AppError.badRequest("Meeting ID is invalid.", "ZOOM_INPUT_INVALID");
   return value.trim();
@@ -64,6 +70,19 @@ export const zoomController = {
       const publicCode = category === "browser_binding" ? "browser_check_failed" : category === "oauth_state" ? "authorization_expired" : category === "account_conflict" ? "account_already_linked" : category === "zoom_provider" ? "zoom_rejected" : "connection_failed";
       return res.redirect(env.FRONTEND_URL + "/connected-apps?zoom=error&zoom_error=" + publicCode);
     }
+  },
+  async meetingSdkSession(req: Request, res: Response, next: NextFunction) {
+    try {
+      const body = recordBody(req.body);
+      const meetingNumber = safeMeetingNumber(body.meetingNumber);
+      if (body.role !== "participant" && body.role !== "host") {
+        throw AppError.badRequest("Choose whether to join as a participant or start as the host.", "ZOOM_INPUT_INVALID");
+      }
+      const data = await zoomService.createMeetingSdkSession(req.user!.sub, meetingNumber, body.role);
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
+      res.setHeader("Pragma", "no-cache");
+      return ok(res, data);
+    } catch (error) { return next(error); }
   },
   async me(req: Request, res: Response, next: NextFunction) { try { const data = await zoomService.me(req.user!.sub); res.setHeader("Cache-Control", "no-store"); return ok(res, data); } catch (error) { return next(error); } },
   async meetings(req: Request, res: Response, next: NextFunction) { try { const data = await zoomService.listMeetings(req.user!.sub, { type: typeof req.query.type === "string" && ["upcoming", "scheduled", "live", "previous_meetings"].includes(req.query.type) ? req.query.type : "upcoming", page_size: safePageSize(req.query.page_size), next_page_token: typeof req.query.next_page_token === "string" ? req.query.next_page_token : undefined }); res.setHeader("Cache-Control", "no-store"); return ok(res, data); } catch (error) { return next(error); } },

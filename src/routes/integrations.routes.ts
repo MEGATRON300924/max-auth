@@ -59,6 +59,7 @@ router.get("/notion/connect", oauthRateLimiter, requireNotionPermission("READ"),
 router.get("/linear/connect", oauthRateLimiter, requireLinearPermission("READ"), linearController.connect);
 router.get("/trello/connect", oauthRateLimiter, requireTrelloPermission("READ"), trelloController.connect);
 router.get("/zoom/connect", oauthRateLimiter, requireZoomPermission("READ"), zoomController.connect);
+router.post("/zoom/meeting-sdk/session", oauthRateLimiter, requireZoomPermission("READ"), zoomController.meetingSdkSession);
 router.get("/zoom/me", requireZoomPermission("READ"), zoomController.me);
 router.get("/zoom/meetings", requireZoomPermission("READ"), zoomController.meetings);
 router.get("/zoom/meetings/:meetingId", requireZoomPermission("READ"), zoomController.meeting);

@@ -96,6 +96,8 @@ export const env = {
   ZOOM_CLIENT_SECRET: optional("ZOOM_CLIENT_SECRET", ""),
   ZOOM_REDIRECT_URI: optional("ZOOM_REDIRECT_URI", "https://auth.max-ai.name.ng/api/v1/integrations/zoom/callback"),
   ZOOM_TOKEN_ENCRYPTION_KEY: optional("ZOOM_TOKEN_ENCRYPTION_KEY", ""),
+  ZOOM_MEETING_SDK_CLIENT_ID: optional("ZOOM_MEETING_SDK_CLIENT_ID", ""),
+  ZOOM_MEETING_SDK_CLIENT_SECRET: optional("ZOOM_MEETING_SDK_CLIENT_SECRET", ""),
   EMAIL_VERIFICATION_TOKEN_TTL_HOURS: parseInt(optional("EMAIL_VERIFICATION_TOKEN_TTL_HOURS", "24"), 10), PASSWORD_RESET_TOKEN_TTL_MINUTES: parseInt(optional("PASSWORD_RESET_TOKEN_TTL_MINUTES", "30"), 10),
   COOKIE_DOMAIN: cookieDomain,
   COOKIE_SECURE: optional("COOKIE_SECURE", isHttpsApp || isProduction ? "true" : "false") === "true",

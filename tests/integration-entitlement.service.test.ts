@@ -98,7 +98,7 @@ describe("central integration entitlement resolution", () => {
   it("keeps the remaining planned integrations unavailable and non-actionable", async () => {
     setEntitlements("ONE", true, "MAX_ONE_INCLUDED");
     const result = await integrationEntitlementService.resolve("user-one");
-    const requested = ["whatsapp", "slack", "paystack", "zoom", "figma", "canva", "hubspot"];
+    const requested = ["whatsapp", "slack", "paystack", "figma", "canva", "hubspot"];
 
     for (const id of requested) {
       const integration = result.integrations.find((item) => item.id === id);
