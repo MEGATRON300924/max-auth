@@ -43,7 +43,7 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/linear\/issues(?:\/[^/]+)?(?:\/comments)?$/, integrationId: "linear" },
   { pattern: /^\/linear\/(?:me|teams|projects|cycles)(?:\/.*)?$/, integrationId: "linear" },
   { pattern: /^\/trello\/(?:me|search|boards(?:\/[^/]+\/(?:lists|cards))?|cards(?:\/[^/]+)?)(?:\/comments|\/archive)?$/, integrationId: "trello" },
-  { pattern: /^\/zoom\/(?:me|meetings(?:\/[^/]+(?:\/(?:transcript|participants))?)?|recordings|meeting-sdk\\/session)$/, integrationId: "zoom" },
+  { pattern: /^\/zoom\/(?:me|meetings(?:\/[^/]+(?:\/(?:transcript|participants))?)?|recordings|meeting-sdk\/session)$/, integrationId: "zoom" },
   { pattern: /^\/microsoft(?:\/.*)?$/, integrationId: "microsoft_365" }
 ];
 
