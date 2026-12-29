@@ -206,8 +206,8 @@ export const zoomService = {
   },
   async createMeetingSdkSession(userId: string, meetingNumber: string, role: "participant" | "host") {
     ensureConfigured();
-    const sdkClientId = env.ZOOM_MEETING_SDK_CLIENT_ID || env.ZOOM_CLIENT_ID;
-    const sdkClientSecret = env.ZOOM_MEETING_SDK_CLIENT_SECRET || env.ZOOM_CLIENT_SECRET;
+    const sdkClientId = env.ZOOM_CLIENT_ID;
+    const sdkClientSecret = env.ZOOM_CLIENT_SECRET;
     if (!sdkClientId || !sdkClientSecret) {
       throw new AppError("Zoom Meeting SDK credentials are not configured in MAX Auth.", 503, "ZOOM_MEETING_SDK_NOT_CONFIGURED");
     }
