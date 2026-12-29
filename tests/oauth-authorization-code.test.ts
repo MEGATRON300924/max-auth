@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { prisma } from "../src/database/prisma";
-import { oauthService } from "../src/services/oauth.service";
+import { oauthService, MAX_OAUTH_SCOPES } from "../src/services/oauth.service";
 import { hashToken } from "../src/security/tokens";
 
 jest.mock("../src/database/prisma", () => ({
@@ -80,6 +80,32 @@ describe("OAuth authorization-code exchange contract", () => {
     db.oAuthClient.findUnique.mockResolvedValue(client);
     db.oAuthAuthorizationCode.findUnique.mockResolvedValue(codeRecord());
     db.user.findUnique.mockResolvedValue(activeUser);
+  });
+
+  it("allows MAX Chat to request connected-apps:write through authorization and consent inspection", async () => {
+    const chatClient = {
+      ...client,
+      clientId: "max_client_OHnbfpb_bEfwe1z9",
+      name: "MAX AI",
+      scopes: ["openid", "profile", "email", "offline_access"],
+    };
+    db.oAuthClient.findUnique.mockResolvedValue(chatClient);
+    const scope = "openid profile email account:read profile:write memory:read memory:write connected-apps:read connected-apps:write offline_access";
+    expect(MAX_OAUTH_SCOPES).toContain("connected-apps:write");
+
+    const authorization = await oauthService.getAuthorizationRequest({
+      clientId: chatClient.clientId,
+      redirectUri: chatClient.redirectUris[0],
+      responseType: "code",
+      scope,
+      state: "max-chat-scope-test-state",
+      codeChallenge: validChallenge,
+      codeChallengeMethod: "S256",
+    });
+    expect(authorization.scopes).toContain("connected-apps:write");
+
+    const inspected = await oauthService.inspectAuthorizationRequest(authorization.requestToken);
+    expect(inspected.scopes).toContain("connected-apps:write");
   });
 
   it("binds code redemption to the exact registered redirect URI", async () => {

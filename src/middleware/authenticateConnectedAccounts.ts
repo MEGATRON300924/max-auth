@@ -29,7 +29,7 @@ function browserOAuthCookie(req: Request): string {
 // JWT path and introspect OAuth tokens before exposing connected-account data.
 const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
 const READ_SCOPE = "connected-apps:read";
-const WRITE_SCOPE = "profile:write";
+const WRITE_SCOPE = "connected-apps:write";
 
 export async function authenticateConnectedAccounts(req: Request, res: Response, next: NextFunction) {
   const header = req.header("authorization");
@@ -74,7 +74,7 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
     const isConnectionStart = req.method === "GET" && /\/connect$/.test(req.path);
     const isMutation = req.method !== "GET" && req.method !== "HEAD";
     if ((isConnectionStart || isMutation) && !oauth.scopes.includes(WRITE_SCOPE)) {
-      return next(AppError.forbidden("Managing connected services requires the profile:write permission. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
+      return next(AppError.forbidden("Managing connected services requires connected-apps:write. Reconnect MAX Chat and approve this permission.", "INSUFFICIENT_SCOPE"));
     }
 
     req.user = {
