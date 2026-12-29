@@ -31,7 +31,7 @@ describe("Zoom Meeting SDK signature", () => {
       clientId: "id", clientSecret: "secret", meetingNumber: "abc", role: 0
     })).toThrow("A valid Zoom meeting number is required.");
     expect(() => createZoomMeetingSdkSignature({
-      clientId: "id", clientSecret: "secret", meetingNumber: "123456789", role: 2 as 0
+      clientId: "id", clientSecret: "secret", meetingNumber: "123456789", role: 2
     })).toThrow("A valid Zoom Meeting SDK role is required.");
   });
 });
