@@ -6,7 +6,7 @@ export type ZoomMeetingSdkSignatureInput = {
   clientId: string;
   clientSecret: string;
   meetingNumber: string;
-  role: ZoomMeetingSdkRole;
+  role: number;
   nowSeconds?: number;
 };
 
