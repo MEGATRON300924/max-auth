@@ -1,4 +1,4 @@
-export type IntegrationPlanCode = "FREE" | "STUDENT" | "PLUS" | "PRO" | "ULTRA" | "ONE";
+export type IntegrationPlanCode = "FREE" | "STUDENT" | "PLUS" | "PRO" | "ULTRA" | "ONE" | "BUSINESS" | "ENTERPRISE";
 export type IntegrationAccessLevel = "NONE" | "BASIC" | "FULL";
 export type IntegrationStatus = "AVAILABLE" | "COMING_SOON" | "IN_DEVELOPMENT";
 
@@ -182,9 +182,9 @@ export const INTEGRATION_CATALOG: IntegrationDefinition[] = [
   },
   {
     id: "zoom", name: "Zoom", category: "productivity", provider: "ZOOM",
-    status: "IN_DEVELOPMENT", description: "Manage meetings and retrieve authorised recordings, transcripts and meeting details.",
-    planAccess: personalFull,
-    features: [read("zoom.meetings.read", "Read meetings and participants"), write("zoom.meetings.manage", "Schedule and update meetings"), read("zoom.recordings.read", "Retrieve authorised recordings and transcripts")]
+    status: "AVAILABLE", description: "Schedule, manage and retrieve authorised Zoom meetings, cloud recordings and transcripts.",
+    planAccess: { ...personalFull, BUSINESS: "FULL", ENTERPRISE: "FULL" },
+    features: [read("zoom.meetings.read", "Read meeting schedules, details and past attendance"), write("zoom.meetings.manage", "Schedule and update meetings"), execute("zoom.meetings.cancel", "Cancel a meeting after explicit confirmation"), read("zoom.recordings.read", "Retrieve authorised recordings and transcripts")]
   },
   {
     id: "figma", name: "Figma", category: "developer", provider: "FIGMA",

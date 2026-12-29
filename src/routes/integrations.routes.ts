@@ -5,6 +5,7 @@ import { slackController } from "../controllers/slack.controller";
 import { notionController } from "../controllers/notion.controller";
 import { linearController } from "../controllers/linear.controller";
 import { trelloController } from "../controllers/trello.controller";
+import { zoomController } from "../controllers/zoom.controller";
 import { oauthRateLimiter } from "../middleware/rateLimiter";
 import { integrationEntitlementService } from "../services/integrationEntitlement.service";
 import { AppError } from "../utils/AppError";
@@ -30,6 +31,13 @@ function requireTrelloPermission(permission: IntegrationPermission) {
   };
 }
 
+function requireZoomPermission(permission: IntegrationPermission) {
+  return async (req: import("express").Request, _res: import("express").Response, next: import("express").NextFunction) => {
+    try { await integrationEntitlementService.authorize(req.user!.sub, "zoom", permission); return next(); }
+    catch (error) { return next(error); }
+  };
+}
+
 function requireLinearPermission(permission: IntegrationPermission) {
   return async (req: import("express").Request, _res: import("express").Response, next: import("express").NextFunction) => {
     try { await integrationEntitlementService.authorize(req.user!.sub, "linear", permission); return next(); }
@@ -43,12 +51,23 @@ router.get("/slack/callback", slackController.callback);
 router.get("/notion/callback", notionController.callback);
 router.get("/linear/callback", linearController.callback);
 router.get("/trello/callback", trelloController.callback);
+router.get("/zoom/callback", zoomController.callback);
 
 router.use(authenticateSubscription);
 router.get("/slack/connect", oauthRateLimiter, slackController.connect);
 router.get("/notion/connect", oauthRateLimiter, requireNotionPermission("READ"), notionController.connect);
 router.get("/linear/connect", oauthRateLimiter, requireLinearPermission("READ"), linearController.connect);
 router.get("/trello/connect", oauthRateLimiter, requireTrelloPermission("READ"), trelloController.connect);
+router.get("/zoom/connect", oauthRateLimiter, requireZoomPermission("READ"), zoomController.connect);
+router.get("/zoom/me", requireZoomPermission("READ"), zoomController.me);
+router.get("/zoom/meetings", requireZoomPermission("READ"), zoomController.meetings);
+router.get("/zoom/meetings/:meetingId", requireZoomPermission("READ"), zoomController.meeting);
+router.get("/zoom/meetings/:meetingId/participants", requireZoomPermission("READ"), zoomController.participants);
+router.post("/zoom/meetings", requireZoomPermission("WRITE"), zoomController.createMeeting);
+router.patch("/zoom/meetings/:meetingId", requireZoomPermission("WRITE"), zoomController.updateMeeting);
+router.delete("/zoom/meetings/:meetingId", requireZoomPermission("EXECUTE"), zoomController.deleteMeeting);
+router.get("/zoom/recordings", requireZoomPermission("READ"), zoomController.recordings);
+router.get("/zoom/meetings/:meetingId/transcript", requireZoomPermission("READ"), zoomController.transcript);
 router.get("/linear/me", requireLinearPermission("READ"), linearController.me);
 router.get("/linear/teams", requireLinearPermission("READ"), linearController.teams);
 router.get("/linear/projects", requireLinearPermission("READ"), linearController.projects);

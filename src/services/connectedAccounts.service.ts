@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Request } from "express";
 import { prisma } from "../database/prisma";
 import { linkConnectedAccount } from "./connectedAccountLink.service";
+import { zoomService } from "./zoom.service";
 import { ConnectedProvider } from "@prisma/client";
 import { AppError } from "../utils/AppError";
 import { auditService } from "./audit.service";
@@ -160,6 +161,10 @@ export const connectedAccountsService = {
   async unlink(userId: string, connectedAccountId: string, ctx: { ipAddress?: string; userAgent?: string }) {
     const account = await prisma.connectedAccount.findUnique({ where: { id: connectedAccountId } });
     if (!account || account.userId !== userId) throw AppError.notFound("Connected account not found");
+    if (account.provider === ConnectedProvider.ZOOM) {
+      try { await zoomService.revoke(userId, account.id); }
+      catch (error) { console.warn("[Zoom unlink] Provider revocation failed; removing local credentials anyway.", error instanceof Error ? error.name : "unknown_error"); }
+    }
     await prisma.connectedAccount.delete({ where: { id: connectedAccountId } });
     await auditService.record("CONNECTED_ACCOUNT_UNLINKED", { userId, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { provider: account.provider } });
   },

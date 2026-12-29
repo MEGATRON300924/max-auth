@@ -43,6 +43,7 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/linear\/issues(?:\/[^/]+)?(?:\/comments)?$/, integrationId: "linear" },
   { pattern: /^\/linear\/(?:me|teams|projects|cycles)(?:\/.*)?$/, integrationId: "linear" },
   { pattern: /^\/trello\/(?:me|search|boards(?:\/[^/]+\/(?:lists|cards))?|cards(?:\/[^/]+)?)(?:\/comments|\/archive)?$/, integrationId: "trello" },
+  { pattern: /^\/zoom\/(?:me|meetings(?:\/[^/]+(?:\/(?:transcript|participants))?)?|recordings)$/, integrationId: "zoom" },
   { pattern: /^\/microsoft(?:\/.*)?$/, integrationId: "microsoft_365" }
 ];
 
@@ -87,7 +88,7 @@ export const integrationEntitlementService = {
         : definition.entitlementKey === "MAX_CODE"
           ? (maxCode.enabled ? "FULL" : "NONE")
           : (definition.planAccess[planCode] || "NONE");
-      if (!(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"] as string[]).includes(planCode)) {
+      if (!(["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE", "BUSINESS", "ENTERPRISE"] as string[]).includes(planCode)) {
         accessLevel = "NONE";
       }
       const permissions = definition.status === "AVAILABLE" && !requiresOrganisationEntitlement
@@ -159,7 +160,7 @@ export const integrationEntitlementService = {
       const code = await maxCodeUsageService.summary(userId);
       accessLevel = code.enabled ? "FULL" : "NONE";
       entitlementSource = code.enabled ? code.source : null;
-    } else if ((["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE"] as string[]).includes(planCode)) {
+    } else if ((["FREE", "STUDENT", "PLUS", "PRO", "ULTRA", "ONE", "BUSINESS", "ENTERPRISE"] as string[]).includes(planCode)) {
       accessLevel = definition.planAccess[planCode] || "NONE";
       entitlementSource = accessLevel === "NONE" ? null : base.source;
     }

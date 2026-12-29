@@ -89,6 +89,7 @@ enum ConnectedProvider {
   NOTION
   LINEAR
   TRELLO
+  ZOOM
 }
 
 enum ConnectedAccountStatus {
