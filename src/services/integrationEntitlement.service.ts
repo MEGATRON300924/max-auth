@@ -43,7 +43,7 @@ const requestRules: RequestRule[] = [
   { pattern: /^\/linear\/issues(?:\/[^/]+)?(?:\/comments)?$/, integrationId: "linear" },
   { pattern: /^\/linear\/(?:me|teams|projects|cycles)(?:\/.*)?$/, integrationId: "linear" },
   { pattern: /^\/trello\/(?:me|search|boards(?:\/[^/]+\/(?:lists|cards))?|cards(?:\/[^/]+)?)(?:\/comments|\/archive)?$/, integrationId: "trello" },
-  { pattern: /^\/zoom\/(?:me|meetings(?:\/[^/]+(?:\/(?:transcript|participants))?)?|recordings)$/, integrationId: "zoom" },
+  { pattern: /^\/zoom\/(?:me|meetings(?:\/[^/]+(?:\/(?:transcript|participants))?)?|recordings|meeting-sdk\\/session)$/, integrationId: "zoom" },
   { pattern: /^\/microsoft(?:\/.*)?$/, integrationId: "microsoft_365" }
 ];
 
@@ -53,6 +53,9 @@ export function getIntegrationRuleForRequest(path: string, method: string): { in
   const rule = requestRules.find((candidate) => candidate.pattern.test(normalizedPath));
   if (!rule) return null;
 
+  if (normalizedPath === "/zoom/meeting-sdk/session") {
+    return { integrationId: rule.integrationId, permission: "READ" };
+  }
   if (normalizedPath === "/spotify/refresh" || normalizedPath === "/tiktok/refresh") {
     return { integrationId: rule.integrationId, permission: "READ" };
   }
