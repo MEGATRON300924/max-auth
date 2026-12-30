@@ -46,6 +46,32 @@ describe("OAuth refresh rotation and introspection", () => {
     db.user.findUnique.mockResolvedValue({ status: "ACTIVE" });
   });
 
+  it("coalesces simultaneous refresh requests for the same token within one MAX Auth instance", async () => {
+    const original = refreshRecord();
+    db.oAuthRefreshToken.findUnique.mockResolvedValue(original);
+    const tx = {
+      oAuthRefreshToken: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data),
+      },
+      oAuthAccessToken: {
+        create: jest.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data),
+      },
+    };
+    db.$transaction.mockImplementation(async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx));
+
+    const [first, second] = await Promise.all([
+      oauthService.refreshAccessToken("same-refresh-token", client.clientId),
+      oauthService.refreshAccessToken("same-refresh-token", client.clientId),
+    ]);
+
+    expect(first).toEqual(second);
+    expect(first.access_token).toBeTruthy();
+    expect(first.refresh_token).toBeTruthy();
+    expect(tx.oAuthRefreshToken.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.oAuthAccessToken.create).toHaveBeenCalledTimes(1);
+  });
+
   it("does not revoke a valid token family when a concurrent rotation wins after the request timestamp", async () => {
     const original = refreshRecord();
     let winningRevocation: Date | null = null;
