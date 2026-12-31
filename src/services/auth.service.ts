@@ -12,12 +12,18 @@ import { logger } from "../utils/logger";
 import { mfaService } from "./mfa.service";
 import { familyService } from "./family.service";
 import { isReservedSystemUsername } from "../security/reservedUsernames";
+import { getCurrentAge, parseDateOfBirth } from "../utils/age";
 
 interface RequestContext { ipAddress?: string; userAgent?: string; clientHint?: string; }
 const PASSWORD_HISTORY_LIMIT = 5;
 
 export const authService = {
-  async register(input: { username: string; email: string; password: string; fullName: string; displayName: string; ageConfirmed: true; ageGroup: "UNDER_16" | "AGE_16_17" | "AGE_18_PLUS"; parentEmail?: string; country?: string; language?: string; timezone?: string; rememberMe?: boolean; oauthRequestToken?: string }, ctx: RequestContext) {
+  async register(input: { username: string; email: string; password: string; fullName: string; displayName: string; ageConfirmed: true; dateOfBirth: string; parentEmail?: string; country?: string; language?: string; timezone?: string; rememberMe?: boolean; oauthRequestToken?: string }, ctx: RequestContext) {
+    const dateOfBirth = parseDateOfBirth(input.dateOfBirth);
+    if (!dateOfBirth) throw AppError.badRequest("Enter a valid date of birth that is not in the future.", "INVALID_DATE_OF_BIRTH");
+    const { age, ageGroup } = getCurrentAge(dateOfBirth);
+    if (age < 18 && !input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for accounts under 18.", "PARENTAL_EMAIL_REQUIRED");
+    if (input.parentEmail && input.parentEmail.trim().toLowerCase() === input.email.trim().toLowerCase()) throw AppError.badRequest("Use a parent or guardian email address, not your own.", "INVALID_PARENT_EMAIL");
     const email = input.email.trim().toLowerCase();
     const username = input.username.trim().toLowerCase();
     if (isReservedSystemUsername(username)) throw AppError.badRequest("This username is reserved for MAX system accounts", "USERNAME_RESERVED");
@@ -26,13 +32,13 @@ export const authService = {
     if (existingUsername) throw AppError.conflict("This username is already taken", "USERNAME_TAKEN");
     if (!isPasswordStrongEnough(input.password)) throw AppError.badRequest("Password does not meet strength requirements", "WEAK_PASSWORD");
     const passwordHash = await hashPassword(input.password);
-    const isMinor = input.ageGroup !== "AGE_18_PLUS";
-    const user = await prisma.user.create({ data: { username, email, passwordHash, fullName: input.fullName.trim(), displayName: input.displayName.trim(), status: isMinor ? "PENDING_PARENTAL_APPROVAL" : "ACTIVE", country: input.country, language: input.language, timezone: input.timezone, aiProfile: { create: {} } } });
+    const isMinor = age < 18;
+    const user = await prisma.user.create({ data: { username, email, passwordHash, fullName: input.fullName.trim(), displayName: input.displayName.trim(), dateOfBirth, status: isMinor ? "PENDING_PARENTAL_APPROVAL" : "ACTIVE", country: input.country, language: input.language, timezone: input.timezone, aiProfile: { create: {} } } });
     await prisma.passwordHistory.create({ data: { userId: user.id, passwordHash } });
-    await auditService.record("REGISTER", { userId: user.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { ageConfirmed: input.ageConfirmed, ageAttestationVersion: "MAX_ACCOUNT_AGE_V1" } });
+    await auditService.record("REGISTER", { userId: user.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { ageConfirmed: input.ageConfirmed, ageAttestationVersion: "MAX_ACCOUNT_AGE_V2", ageGroupAtRegistration: ageGroup } });
     await this.sendEmailVerification(user.id, ctx, input.oauthRequestToken);
     if (isMinor && input.parentEmail) {
-      await familyService.createParentalConsentRequest({ childUserId: user.id, childName: user.displayName || user.fullName || user.username, parentEmail: input.parentEmail, ageGroup: input.ageGroup as "UNDER_16" | "AGE_16_17" });
+      await familyService.createParentalConsentRequest({ childUserId: user.id, childName: user.displayName || user.fullName || user.username, parentEmail: input.parentEmail, ageGroup: ageGroup as "UNDER_16" | "AGE_16_17" });
     }
     const device = await deviceService.identifyOrCreateDevice(user.id, ctx, ctx.clientHint);
     const tokens = await tokenService.issueTokenPair(user, { deviceId: device.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, rememberMe: input.rememberMe });
