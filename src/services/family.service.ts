@@ -42,9 +42,10 @@ export const familyService = {
     const approvalUrl = `${env.FRONTEND_URL.replace(/\/$/, "")}/parental-approval?token=${encodeURIComponent(token)}`;
     const almostEighteen = input.ageGroup === "AGE_16_17";
     const childLabel = input.childName.trim() || "A child";
+    const productLabel = input.requestedProduct?.trim().slice(0, 80) || "MAX Auth";
     const intro = almostEighteen
-      ? `${childLabel} is 16–17 and is requesting a MAX Account. Some services may remain restricted until they turn 18.`
-      : `${childLabel} is requesting a MAX Account and needs parent or guardian approval.`;
+      ? `${childLabel} is 16–17 and is requesting a MAX Account through ${productLabel}. Some services may remain restricted until they turn 18.`
+      : `${childLabel} is requesting a MAX Account through ${productLabel} and needs parent or guardian approval.`;
     const introHtml = escapeHtml(intro);
     await mailService.send({
       to: parentEmail,
