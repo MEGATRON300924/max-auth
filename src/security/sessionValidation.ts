@@ -3,7 +3,7 @@ export interface NativeSessionRecord {
   isRevoked: boolean;
   expiresAt: Date;
   absoluteExpiresAt: Date;
-  user: { status: string };
+  user: { status: string; parentalApprovalGraceUntil?: Date | null };
 }
 
 /**
@@ -21,6 +21,7 @@ export function isNativeSessionValid(
     session.expiresAt.getTime() > now.getTime() &&
     session.absoluteExpiresAt.getTime() > now.getTime() &&
     session.userId === subject &&
-    session.user.status === "ACTIVE"
+    session.user.status === "ACTIVE" &&
+    (!session.user.parentalApprovalGraceUntil || session.user.parentalApprovalGraceUntil.getTime() > now.getTime())
   );
 }
