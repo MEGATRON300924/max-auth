@@ -9,6 +9,7 @@ import { clearRefreshCookie } from "../utils/authCookies";
 import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
 import { oauthService } from "../services/oauth.service";
+import { getCurrentAge, parseDateOfBirth } from "../utils/age";
 
 // The refresh token is only consumed by auth.max-ai.name.ng.
 // Keep it host-only instead of using a parent-domain cookie. This avoids
@@ -34,7 +35,10 @@ function noStore(res: Response) {
 }
 
 export const authController = {
-  async register(req: Request, res: Response, next: NextFunction) { try { noStore(res); const ctx = getRequestContext(req); const oauthRequestToken = req.body.oauthRequestToken && req.body.ageGroup === "AGE_18_PLUS" ? await oauthService.extendAuthorizationRequest(req.body.oauthRequestToken) : undefined; const { user, accessToken, refreshToken, rememberMe } = await authService.register({ ...req.body, ...(oauthRequestToken ? { oauthRequestToken } : {}) }, ctx); setRefreshCookie(res, refreshToken, rememberMe); void notificationService.sendWelcomeNotification(user); return ok(res, { user: sanitizeUser(user), accessToken }); } catch (err) { next(err); } },
+  async register(req: Request, res: Response, next: NextFunction) { try { noStore(res); const ctx = getRequestContext(req); const registrationDob = parseDateOfBirth(req.body.dateOfBirth, new Date(), req.body.timezone);
+      const registrationAgeGroup = registrationDob ? getCurrentAge(registrationDob, new Date(), req.body.timezone).ageGroup : "UNDER_16";
+      const oauthRequestToken = req.body.oauthRequestToken && registrationAgeGroup === "AGE_18_PLUS" ? await oauthService.extendAuthorizationRequest(req.body.oauthRequestToken) : undefined; const { user, accessToken, refreshToken, rememberMe } = await authService.register({ ...req.body, oauthRequestToken }, ctx); setRefreshCookie(res, refreshToken, rememberMe); void notificationService.sendWelcomeNotification(user); return ok(res, { user: sanitizeUser(user), accessToken }); } catch (err) { next(err); } },
+  async setDateOfBirth(req: Request, res: Response, next: NextFunction) { try { noStore(res); const ctx = getRequestContext(req); const requestedProduct = req.user!.sessionId === "oauth:max_client_OHnbfpb_bEfwe1z9" ? "MAX Chat" : "MAX Auth Profile"; const result = await authService.setDateOfBirth(req.user!.sub, { ...req.body, requestedProduct }, ctx); return ok(res, { user: sanitizeUser(result.user), parentalApprovalRequired: result.parentalApprovalRequired, parentalApprovalGraceUntil: result.parentalApprovalGraceUntil, accountAccessMode: result.accountAccessMode }); } catch (err) { next(err); } },
   async login(req: Request, res: Response, next: NextFunction) { try { noStore(res); const ctx = getRequestContext(req); const { identifier, password, rememberMe = true, mfaCode } = req.body; const { user, accessToken, refreshToken, rememberMe: persistedRememberMe } = await authService.login(identifier, password, ctx, rememberMe, mfaCode); setRefreshCookie(res, refreshToken, persistedRememberMe); void notificationService.sendLoginNotification(user, ctx); return ok(res, { user: sanitizeUser(user), accessToken }); } catch (err) { next(err); } },
   async google(req: Request, res: Response, next: NextFunction) { try { noStore(res); const ctx = getRequestContext(req); const { user, accessToken, refreshToken } = await googleAuthService.signIn(req.body.credential, ctx, req.body.mfaCode); setRefreshCookie(res, refreshToken, true); return ok(res, { user: sanitizeUser(user), accessToken }); } catch (err) { next(err); } },
   async googleConnect(req: Request, res: Response, next: NextFunction) { try { noStore(res); const ctx = getRequestContext(req); await googleAuthService.connect(req.user!.sub, req.body.credential, ctx); return ok(res, { message: "Google account connected" }); } catch (err) { next(err); } },

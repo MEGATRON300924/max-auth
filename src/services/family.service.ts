@@ -22,7 +22,7 @@ function maskEmail(email: string) {
 }
 
 export const familyService = {
-  async createParentalConsentRequest(input: { childUserId: string; childName: string; parentEmail: string; ageGroup: MinorAgeGroup }) {
+  async createParentalConsentRequest(input: { childUserId: string; childName: string; parentEmail: string; ageGroup: MinorAgeGroup; requestedProduct?: string }) {
     const token = generateOpaqueToken();
     const tokenHash = digest(token);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -31,20 +31,21 @@ export const familyService = {
     if (existing) {
       await prisma.familyConsentRequest.update({
         where: { childUserId: input.childUserId },
-        data: { parentEmail, ageGroup: input.ageGroup, tokenHash, status: "PENDING", expiresAt, approvedAt: null, rejectedAt: null, parentUserId: null }
+        data: { parentEmail, requestedProduct: input.requestedProduct?.slice(0, 80) || "MAX Auth", ageGroup: input.ageGroup, tokenHash, status: "PENDING", expiresAt, approvedAt: null, rejectedAt: null, parentUserId: null }
       });
     } else {
       await prisma.familyConsentRequest.create({
-        data: { childUserId: input.childUserId, parentEmail, ageGroup: input.ageGroup, tokenHash, expiresAt }
+        data: { childUserId: input.childUserId, parentEmail, requestedProduct: input.requestedProduct?.slice(0, 80) || "MAX Auth", ageGroup: input.ageGroup, tokenHash, expiresAt }
       });
     }
 
     const approvalUrl = `${env.FRONTEND_URL.replace(/\/$/, "")}/parental-approval?token=${encodeURIComponent(token)}`;
     const almostEighteen = input.ageGroup === "AGE_16_17";
     const childLabel = input.childName.trim() || "A child";
+    const productLabel = input.requestedProduct?.trim().slice(0, 80) || "MAX Auth";
     const intro = almostEighteen
-      ? `${childLabel} is 16–17 and is requesting a MAX Account. Some services may remain restricted until they turn 18.`
-      : `${childLabel} is requesting a MAX Account and needs parent or guardian approval.`;
+      ? `${childLabel} is 16–17 and is requesting a MAX Account through ${productLabel}. Some services may remain restricted until they turn 18.`
+      : `${childLabel} is requesting a MAX Account through ${productLabel} and needs parent or guardian approval.`;
     const introHtml = escapeHtml(intro);
     await mailService.send({
       to: parentEmail,
@@ -67,7 +68,7 @@ export const familyService = {
       throw AppError.badRequest("This approval link is invalid, expired, or already used.", "PARENTAL_APPROVAL_LINK_INVALID");
     }
     const childName = record.childUser.displayName || record.childUser.fullName || record.childUser.username;
-    return { childName, ageGroup: record.ageGroup, expiresAt: record.expiresAt, parentEmail: maskEmail(record.parentEmail) };
+    return { childName, requestedProduct: record.requestedProduct || "MAX Auth", ageGroup: record.ageGroup, expiresAt: record.expiresAt, parentEmail: maskEmail(record.parentEmail) };
   },
 
   async approve(rawToken: string, options: { parentUserId?: string; guardianAttestation: boolean }) {
@@ -108,10 +109,10 @@ export const familyService = {
         throw AppError.conflict("This approval request has already been handled.", "PARENTAL_APPROVAL_ALREADY_HANDLED");
       }
       const activated = await tx.user.updateMany({
-        where: { id: current.childUserId, status: "PENDING_PARENTAL_APPROVAL" },
-        data: { status: "ACTIVE" },
+        where: { id: current.childUserId, status: { in: ["ACTIVE", "PENDING_PARENTAL_APPROVAL"] } },
+        data: { status: "ACTIVE", parentalApprovalGraceUntil: null },
       });
-      if (activated.count !== 1) throw AppError.conflict("The child account is no longer awaiting parental approval.", "CHILD_ACCOUNT_STATUS_CHANGED");
+      if (activated.count !== 1) throw AppError.conflict("The child account is no longer eligible for parental approval.", "CHILD_ACCOUNT_STATUS_CHANGED");
     });
     return { approved: true, childUserId: record.childUserId };
   },
@@ -130,7 +131,7 @@ export const familyService = {
       if (claimed.count !== 1) {
         throw AppError.conflict("This approval request has already been handled.", "PARENTAL_APPROVAL_ALREADY_HANDLED");
       }
-      await tx.user.update({ where: { id: record.childUserId }, data: { status: "DEACTIVATED" } });
+      await tx.user.update({ where: { id: record.childUserId }, data: { status: "DEACTIVATED", parentalApprovalGraceUntil: null } });
     });
     return { declined: true };
   }

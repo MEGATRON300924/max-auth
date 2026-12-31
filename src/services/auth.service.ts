@@ -12,12 +12,18 @@ import { logger } from "../utils/logger";
 import { mfaService } from "./mfa.service";
 import { familyService } from "./family.service";
 import { isReservedSystemUsername } from "../security/reservedUsernames";
+import { getCurrentAge, parseDateOfBirth } from "../utils/age";
 
 interface RequestContext { ipAddress?: string; userAgent?: string; clientHint?: string; }
 const PASSWORD_HISTORY_LIMIT = 5;
 
 export const authService = {
-  async register(input: { username: string; email: string; password: string; fullName: string; displayName: string; ageConfirmed: true; ageGroup: "UNDER_16" | "AGE_16_17" | "AGE_18_PLUS"; parentEmail?: string; country?: string; language?: string; timezone?: string; rememberMe?: boolean; oauthRequestToken?: string }, ctx: RequestContext) {
+  async register(input: { username: string; email: string; password: string; fullName: string; displayName: string; ageConfirmed: true; dateOfBirth: string; parentEmail?: string; country?: string; language?: string; timezone?: string; rememberMe?: boolean; oauthRequestToken?: string }, ctx: RequestContext) {
+    const dateOfBirth = parseDateOfBirth(input.dateOfBirth, new Date(), input.timezone);
+    if (!dateOfBirth) throw AppError.badRequest("Enter a valid date of birth that is not in the future.", "INVALID_DATE_OF_BIRTH");
+    const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), input.timezone);
+    if (age < 18 && !input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for accounts under 18.", "PARENTAL_EMAIL_REQUIRED");
+    if (input.parentEmail && input.parentEmail.trim().toLowerCase() === input.email.trim().toLowerCase()) throw AppError.badRequest("Use a parent or guardian email address, not your own.", "INVALID_PARENT_EMAIL");
     const email = input.email.trim().toLowerCase();
     const username = input.username.trim().toLowerCase();
     if (isReservedSystemUsername(username)) throw AppError.badRequest("This username is reserved for MAX system accounts", "USERNAME_RESERVED");
@@ -26,17 +32,68 @@ export const authService = {
     if (existingUsername) throw AppError.conflict("This username is already taken", "USERNAME_TAKEN");
     if (!isPasswordStrongEnough(input.password)) throw AppError.badRequest("Password does not meet strength requirements", "WEAK_PASSWORD");
     const passwordHash = await hashPassword(input.password);
-    const isMinor = input.ageGroup !== "AGE_18_PLUS";
-    const user = await prisma.user.create({ data: { username, email, passwordHash, fullName: input.fullName.trim(), displayName: input.displayName.trim(), status: isMinor ? "PENDING_PARENTAL_APPROVAL" : "ACTIVE", country: input.country, language: input.language, timezone: input.timezone, aiProfile: { create: {} } } });
+    const isMinor = age < 18;
+    const user = await prisma.user.create({ data: { username, email, passwordHash, fullName: input.fullName.trim(), displayName: input.displayName.trim(), dateOfBirth, status: isMinor ? "PENDING_PARENTAL_APPROVAL" : "ACTIVE", country: input.country, language: input.language, timezone: input.timezone, aiProfile: { create: {} } } });
     await prisma.passwordHistory.create({ data: { userId: user.id, passwordHash } });
-    await auditService.record("REGISTER", { userId: user.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { ageConfirmed: input.ageConfirmed, ageAttestationVersion: "MAX_ACCOUNT_AGE_V1" } });
+    await auditService.record("REGISTER", { userId: user.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, metadata: { ageConfirmed: input.ageConfirmed, ageAttestationVersion: "MAX_ACCOUNT_AGE_V2", ageGroupAtRegistration: ageGroup } });
     await this.sendEmailVerification(user.id, ctx, input.oauthRequestToken);
     if (isMinor && input.parentEmail) {
-      await familyService.createParentalConsentRequest({ childUserId: user.id, childName: user.displayName || user.fullName || user.username, parentEmail: input.parentEmail, ageGroup: input.ageGroup as "UNDER_16" | "AGE_16_17" });
+      await familyService.createParentalConsentRequest({ childUserId: user.id, childName: user.displayName || user.fullName || user.username, parentEmail: input.parentEmail, ageGroup: ageGroup as "UNDER_16" | "AGE_16_17" });
     }
     const device = await deviceService.identifyOrCreateDevice(user.id, ctx, ctx.clientHint);
     const tokens = await tokenService.issueTokenPair(user, { deviceId: device.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, rememberMe: input.rememberMe });
     return { user, ...tokens };
+  },
+
+  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string; timezone?: string; parentalApprovalMode?: "VERIFY_NOW" | "CONTINUE_7_DAYS"; requestedProduct?: string }, ctx: RequestContext) {
+    const user = await userRepository.findById(userId);
+    if (!user) throw AppError.notFound("User not found");
+    if (user.dateOfBirth) throw AppError.conflict("Your date of birth is already saved. Contact MAX Support if it needs correction.", "DATE_OF_BIRTH_ALREADY_SET");
+    const accountTimezone = user.timezone || input.timezone || "UTC";
+    const dateOfBirth = parseDateOfBirth(input.dateOfBirth, new Date(), accountTimezone);
+    if (!dateOfBirth) throw AppError.badRequest("Enter a valid date of birth that is not in the future.", "INVALID_DATE_OF_BIRTH");
+    const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), accountTimezone);
+    const existingConsent = await prisma.familyConsentRequest.findUnique({ where: { childUserId: userId } });
+    const hasApprovedConsent = existingConsent?.status === "APPROVED";
+    if (age >= 18 && existingConsent?.status === "PENDING") {
+      await prisma.familyConsentRequest.updateMany({
+        where: { id: existingConsent.id, status: "PENDING" },
+        data: { status: "EXPIRED" },
+      });
+    }
+    let parentalApprovalRequired = false;
+    let parentalApprovalGraceUntil: Date | null = null;
+    const parentalApprovalMode = input.parentalApprovalMode === "CONTINUE_7_DAYS" ? "CONTINUE_7_DAYS" : "VERIFY_NOW";
+    if (age < 18 && !hasApprovedConsent) {
+      if (!input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for an account under 18.", "PARENTAL_EMAIL_REQUIRED");
+      if (input.parentEmail.trim().toLowerCase() === user.email.toLowerCase()) throw AppError.badRequest("Use a parent or guardian email address, not your own.", "INVALID_PARENT_EMAIL");
+      await familyService.createParentalConsentRequest({
+        childUserId: user.id,
+        childName: user.displayName || user.fullName || user.username,
+        parentEmail: input.parentEmail,
+        ageGroup: ageGroup as "UNDER_16" | "AGE_16_17",
+        requestedProduct: input.requestedProduct,
+      });
+      parentalApprovalRequired = true;
+      if (parentalApprovalMode === "CONTINUE_7_DAYS") {
+        parentalApprovalGraceUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      }
+    }
+    const updated = await userRepository.update(userId, {
+      dateOfBirth,
+      ...(!user.timezone && input.timezone ? { timezone: input.timezone } : {}),
+      parentalApprovalGraceUntil,
+      ...(parentalApprovalRequired && parentalApprovalMode === "VERIFY_NOW" ? { status: "PENDING_PARENTAL_APPROVAL" as const } : {}),
+      ...(!parentalApprovalRequired && user.status === "PENDING_PARENTAL_APPROVAL" ? { status: "ACTIVE" as const } : {}),
+    });
+    await auditService.record("PROFILE_UPDATED", {
+      userId,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      metadata: { dateOfBirthAdded: true, ageGroupAtDeclaration: ageGroup, parentalApprovalRequired, parentalApprovalMode, gracePeriodDays: parentalApprovalGraceUntil ? 7 : 0 },
+    });
+    if (parentalApprovalRequired && parentalApprovalMode === "VERIFY_NOW") await deviceService.revokeAllSessions(userId);
+    return { user: updated, parentalApprovalRequired, parentalApprovalGraceUntil, accountAccessMode: parentalApprovalRequired ? parentalApprovalMode : "NORMAL" };
   },
 
   async login(identifier: string, password: string, ctx: RequestContext, rememberMe = true, mfaCode?: string) {
@@ -46,6 +103,16 @@ export const authService = {
     // alone can reveal whether an account is awaiting parental approval or inactive.
     const validPassword = await verifyPassword(user.passwordHash, password);
     if (!validPassword) { await auditService.recordLogin({ userId: user.id, success: false, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, reason: "invalid_password" }); await auditService.record("LOGIN_FAILED", { userId: user.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }); throw AppError.unauthorized("Invalid email/username or password", "INVALID_CREDENTIALS"); }
+    if (user.status === "ACTIVE" && user.parentalApprovalGraceUntil && user.parentalApprovalGraceUntil <= new Date()) {
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.user.updateMany({ where: { id: user.id, status: "ACTIVE", parentalApprovalGraceUntil: { lte: now } }, data: { status: "DEACTIVATED", parentalApprovalGraceUntil: null } }),
+        prisma.session.updateMany({ where: { userId: user.id, isRevoked: false }, data: { isRevoked: true, revokedAt: now } }),
+        prisma.oAuthAccessToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+        prisma.oAuthRefreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+      ]);
+      throw AppError.forbidden("The seven-day parental approval period has ended. Ask your parent or guardian to contact MAX Support.", "PARENTAL_APPROVAL_EXPIRED");
+    }
     if (user.status !== "ACTIVE") { await auditService.recordLogin({ userId: user.id, success: false, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, reason: `account_${user.status.toLowerCase()}` }); if (user.status === "PENDING_PARENTAL_APPROVAL") throw AppError.forbidden("Your MAX Account is waiting for parent or guardian approval.", "PARENTAL_APPROVAL_PENDING"); throw AppError.forbidden("This account is not active", "ACCOUNT_NOT_ACTIVE"); }
     await mfaService.verifyLoginFactor(user.id, mfaCode);
     const device = await deviceService.identifyOrCreateDevice(user.id, ctx, ctx.clientHint);

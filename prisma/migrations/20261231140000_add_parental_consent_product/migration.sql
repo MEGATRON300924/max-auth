@@ -1,0 +1,1 @@
+ALTER TABLE "family_consent_requests" ADD COLUMN "requestedProduct" VARCHAR(80);

@@ -1,5 +1,6 @@
 import { prisma } from "../database/prisma";
 import { AppError } from "../utils/AppError";
+import { getCurrentAge } from "../utils/age";
 
 const PERSONALIZATION_VERSION = 1;
 
@@ -31,8 +32,8 @@ export const personalizationService = {
       select: {
         id: true,
         status: true,
+        dateOfBirth: true,
         familyConsentAsChild: {
-          where: { status: "APPROVED" },
           take: 1,
           select: {
             ageGroup: true,
@@ -71,6 +72,9 @@ export const personalizationService = {
 
     if (!user || user.status !== "ACTIVE") throw AppError.notFound("Active MAX Account not found");
 
+    const ageContext = user.dateOfBirth ? getCurrentAge(user.dateOfBirth, new Date(), user.timezone || 'UTC') : null;
+    const consent = user.familyConsentAsChild[0] ?? null;
+
     return {
       version: PERSONALIZATION_VERSION,
       user: {
@@ -81,18 +85,19 @@ export const personalizationService = {
         language: user.language,
         timezone: user.timezone,
         subscriptionTier: user.subscriptionTier,
+        age: ageContext?.age ?? null,
+        ageGroup: ageContext?.ageGroup ?? "UNKNOWN",
+        ageKnown: Boolean(ageContext),
       },
-      childSafety: (() => {
-        const approvedConsent = user.familyConsentAsChild[0];
-        if (!approvedConsent) return { isMinor: false, parentalConsentStatus: "NOT_APPLICABLE" };
-        return {
-          isMinor: true,
-          ageGroup: approvedConsent.ageGroup,
-          parentalConsentStatus: approvedConsent.status,
-          guardianAccountLinked: Boolean(approvedConsent.parentUserId),
-          consentApprovedAt: approvedConsent.approvedAt?.toISOString() || null,
-        };
-      })(),
+      childSafety: {
+        ageKnown: Boolean(ageContext),
+        isMinor: ageContext ? ageContext.age < 18 : Boolean(consent),
+        age: ageContext?.age ?? null,
+        ageGroup: ageContext?.ageGroup ?? consent?.ageGroup ?? "UNKNOWN",
+        parentalConsentStatus: consent?.status ?? "NOT_APPLICABLE",
+        guardianAccountLinked: Boolean(consent?.parentUserId),
+        consentApprovedAt: consent?.approvedAt?.toISOString() || null,
+      },
       profile: {
         interests: parseJson(user.aiProfile?.interests),
         preferences: parseJson(user.aiProfile?.preferences),

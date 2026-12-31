@@ -10,6 +10,7 @@ import { env } from "../config/env";
 import { timingSafeEqual } from "crypto";
 import { buildOidcJwks } from "../security/oidcKeySet";
 import { resolveSubscriptionEntitlement } from "../services/subscriptionEntitlement.service";
+import { getCurrentAge } from "../utils/age";
 
 function noStore(res: Response) { res.setHeader("Cache-Control", "no-store"); res.setHeader("Pragma", "no-cache"); }
 
@@ -31,6 +32,7 @@ const OAUTH_SCOPE_LABELS: Record<string, string> = {
   email: "View your email address",
   "email:read": "Read your email address",
   "account:read": "Read basic account information",
+  "age:read": "View your calculated age and age-based account protections",
   "identity:read": "Read your MAX account identity",
   memory: "Access MAX Memory",
   "memory:read": "Read information you have allowed MAX Memory to share",
@@ -357,8 +359,17 @@ export const oauthController = {
       return ok(res, { membership: await businessService.removeMember(result.business_record_id, req.params.membershipId, result.user.id, { ipAddress: req.ip, userAgent: req.get("user-agent") }) });
     } catch (err) { next(err); }
   },
-  async userinfo(req: Request, res: Response, next: NextFunction) { try { noStore(res); const result = await authorizedOAuthContext(req); if (!result.scopes.includes("openid")) throw AppError.forbidden("The access token does not include the openid permission", "INSUFFICIENT_SCOPE"); const claims: Record<string, unknown> = { sub: result.user.id }; if (result.scopes.includes("identity:read")) claims.user_id = result.user.id; if (result.scopes.includes("profile") || result.scopes.includes("profile:read")) Object.assign(claims, { name: result.user.displayName, preferred_username: result.user.username, picture: result.user.avatarUrl || `${(env.FRONTEND_URL.endsWith("/") ? env.FRONTEND_URL.slice(0, -1) : env.FRONTEND_URL)}/user.png` }); if (result.scopes.includes("email") || result.scopes.includes("email:read")) Object.assign(claims, { email: result.user.email, email_verified: result.user.verificationStatus === "VERIFIED" }); if (result.scopes.includes("account:read")) claims.subscription_tier = (await resolveSubscriptionEntitlement(result.user.id)).tier; if (result.scopes.includes("memory:read")) claims.memory = await oauthMemoryService.getAuthorizedMemory(result.user.id); return res.json(claims); } catch (err) { next(err); } },
+  async userinfo(req: Request, res: Response, next: NextFunction) { try { noStore(res); const result = await authorizedOAuthContext(req); if (!result.scopes.includes("openid")) throw AppError.forbidden("The access token does not include the openid permission", "INSUFFICIENT_SCOPE"); const claims: Record<string, unknown> = { sub: result.user.id }; if (result.client_id === "max_client_OHnbfpb_bEfwe1z9" && !result.scopes.includes("age:read")) claims.age_scope_required = true; if (result.scopes.includes("identity:read")) claims.user_id = result.user.id; if (result.scopes.includes("profile") || result.scopes.includes("profile:read")) Object.assign(claims, { name: result.user.displayName, preferred_username: result.user.username, picture: result.user.avatarUrl || `${(env.FRONTEND_URL.endsWith("/") ? env.FRONTEND_URL.slice(0, -1) : env.FRONTEND_URL)}/user.png` }); if (result.scopes.includes("email") || result.scopes.includes("email:read")) Object.assign(claims, { email: result.user.email, email_verified: result.user.verificationStatus === "VERIFIED" }); if (result.scopes.includes("account:read")) claims.subscription_tier = (await resolveSubscriptionEntitlement(result.user.id)).tier;
+    if (result.scopes.includes("age:read")) {
+      const ageContext = result.user.dateOfBirth ? getCurrentAge(result.user.dateOfBirth, new Date(), result.user.timezone || "UTC") : null;
+      Object.assign(claims, {
+        age_known: Boolean(ageContext),
+        age: ageContext?.age ?? null,
+        age_group: ageContext?.ageGroup ?? "UNKNOWN",
+        parental_approval_grace_until: result.user.parentalApprovalGraceUntil?.toISOString() ?? null,
+      });
+    } if (result.scopes.includes("memory:read")) claims.memory = await oauthMemoryService.getAuthorizedMemory(result.user.id); return res.json(claims); } catch (err) { next(err); } },
   async memory(req: Request, res: Response, next: NextFunction) { try { noStore(res); const result = await authorizedOAuthContext(req); if (!result.scopes.includes("memory:read")) throw AppError.forbidden("The access token does not include MAX Memory permission", "INSUFFICIENT_SCOPE"); return res.json(await oauthMemoryService.getAuthorizedMemory(result.user.id)); } catch (err) { next(err); } },
-  discovery(_req: Request, res: Response) { return res.json({ issuer: env.OIDC_ISSUER, authorization_endpoint: `${env.APP_URL}/api/v1/oauth/authorize`, token_endpoint: `${env.APP_URL}/api/v1/oauth/token`, userinfo_endpoint: `${env.APP_URL}/api/v1/oauth/userinfo`, memory_endpoint: `${env.APP_URL}/api/v1/oauth/memory`, introspection_endpoint: `${env.APP_URL}/api/v1/oauth/introspect`, revocation_endpoint: `${env.APP_URL}/api/v1/oauth/revoke`, jwks_uri: `${env.APP_URL}/.well-known/jwks.json`, response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"], scopes_supported: MAX_OAUTH_SCOPES.filter((scope) => scope !== "developer:manage"), claims_supported: ["sub", "user_id", "name", "preferred_username", "email", "email_verified", "picture", "subscription_tier", "memory"] }); },
+  discovery(_req: Request, res: Response) { return res.json({ issuer: env.OIDC_ISSUER, authorization_endpoint: `${env.APP_URL}/api/v1/oauth/authorize`, token_endpoint: `${env.APP_URL}/api/v1/oauth/token`, userinfo_endpoint: `${env.APP_URL}/api/v1/oauth/userinfo`, memory_endpoint: `${env.APP_URL}/api/v1/oauth/memory`, introspection_endpoint: `${env.APP_URL}/api/v1/oauth/introspect`, revocation_endpoint: `${env.APP_URL}/api/v1/oauth/revoke`, jwks_uri: `${env.APP_URL}/.well-known/jwks.json`, response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"], scopes_supported: MAX_OAUTH_SCOPES.filter((scope) => scope !== "developer:manage" && scope !== "age:read"), claims_supported: ["sub", "user_id", "name", "preferred_username", "email", "email_verified", "picture", "subscription_tier", "age_known", "age", "age_group", "age_scope_required", "parental_approval_grace_until", "memory"] }); },
   jwks(_req: Request, res: Response) { if (!env.OIDC_PUBLIC_KEY) return res.status(503).json({ error: "oidc_not_configured" }); try { return res.json(buildOidcJwks(env.OIDC_PUBLIC_KEY, env.OIDC_KEY_ID, env.OIDC_PREVIOUS_PUBLIC_KEYS)); } catch { return res.status(503).json({ error: "oidc_not_configured" }); } },
 };

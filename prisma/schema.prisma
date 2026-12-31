@@ -177,6 +177,8 @@ model User {
   regionChangeEmails RegionChangeEmail[]
   language           String?            @db.VarChar(10)
   timezone           String?            @db.VarChar(64)
+  dateOfBirth        DateTime?          @db.Date
+  parentalApprovalGraceUntil DateTime?
   subscriptionTier   SubscriptionTier   @default(FREE)
   verificationStatus VerificationStatus @default(UNVERIFIED)
   status             AccountStatus      @default(ACTIVE)
@@ -709,6 +711,7 @@ model FamilyConsentRequest {
   childUserId  String             @unique @db.Uuid
   childUser    User               @relation("FamilyConsentChild", fields: [childUserId], references: [id], onDelete: Cascade)
   parentEmail  String             @db.VarChar(255)
+  requestedProduct String?        @db.VarChar(80)
   ageGroup     FamilyAgeGroup
   tokenHash    String             @unique
   status       FamilyConsentStatus @default(PENDING)
