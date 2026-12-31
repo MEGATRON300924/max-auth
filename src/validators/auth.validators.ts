@@ -34,6 +34,7 @@ export const setDateOfBirthSchema = z.object({
     dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A valid date of birth is required"),
     ageConfirmed: z.literal(true),
     parentEmail: z.string().trim().email().max(255).optional(),
+    timezone: z.string().max(64).optional(),
   }),
 });
 
