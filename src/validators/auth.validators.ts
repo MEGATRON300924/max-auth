@@ -13,7 +13,7 @@ export const registerSchema = z.object({
     fullName: z.string().trim().min(1).max(128),
     displayName: z.string().trim().min(1).max(64),
     ageConfirmed: z.literal(true),
-    dateOfBirth: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/, "A valid date of birth is required"),
+    dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A valid date of birth is required"),
     parentEmail: z.string().trim().email().max(255).optional(),
     email: z.string().email().max(255),
     password: passwordSchema,
