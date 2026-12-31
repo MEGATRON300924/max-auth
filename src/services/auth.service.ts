@@ -57,6 +57,7 @@ export const authService = {
     let parentalApprovalRequired = false;
     if (age < 18 && !hasApprovedConsent) {
       if (!input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for an account under 18.", "PARENTAL_EMAIL_REQUIRED");
+      if (input.parentEmail.trim().toLowerCase() === user.email.toLowerCase()) throw AppError.badRequest("Use a parent or guardian email address, not your own.", "INVALID_PARENT_EMAIL");
       await familyService.createParentalConsentRequest({
         childUserId: user.id,
         childName: user.displayName || user.fullName || user.username,
