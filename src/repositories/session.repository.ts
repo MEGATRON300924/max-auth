@@ -13,7 +13,7 @@ export const sessionRepository = {
   },
 
   findById(id: string) {
-    return prisma.session.findUnique({ where: { id }, include: { user: { select: { status: true } } } });
+    return prisma.session.findUnique({ where: { id }, include: { user: { select: { status: true, parentalApprovalGraceUntil: true } } } });
   },
 
   revokeIfActive(id: string) {
