@@ -32,6 +32,7 @@ const OAUTH_SCOPE_LABELS: Record<string, string> = {
   email: "View your email address",
   "email:read": "Read your email address",
   "account:read": "Read basic account information",
+  "age:read": "View your calculated age and age-based account protections",
   "identity:read": "Read your MAX account identity",
   memory: "Access MAX Memory",
   "memory:read": "Read information you have allowed MAX Memory to share",
@@ -358,8 +359,8 @@ export const oauthController = {
       return ok(res, { membership: await businessService.removeMember(result.business_record_id, req.params.membershipId, result.user.id, { ipAddress: req.ip, userAgent: req.get("user-agent") }) });
     } catch (err) { next(err); }
   },
-  async userinfo(req: Request, res: Response, next: NextFunction) { try { noStore(res); const result = await authorizedOAuthContext(req); if (!result.scopes.includes("openid")) throw AppError.forbidden("The access token does not include the openid permission", "INSUFFICIENT_SCOPE"); const claims: Record<string, unknown> = { sub: result.user.id }; if (result.scopes.includes("identity:read")) claims.user_id = result.user.id; if (result.scopes.includes("profile") || result.scopes.includes("profile:read")) Object.assign(claims, { name: result.user.displayName, preferred_username: result.user.username, picture: result.user.avatarUrl || `${(env.FRONTEND_URL.endsWith("/") ? env.FRONTEND_URL.slice(0, -1) : env.FRONTEND_URL)}/user.png` }); if (result.scopes.includes("email") || result.scopes.includes("email:read")) Object.assign(claims, { email: result.user.email, email_verified: result.user.verificationStatus === "VERIFIED" }); if (result.scopes.includes("account:read")) {
-      claims.subscription_tier = (await resolveSubscriptionEntitlement(result.user.id)).tier;
+  async userinfo(req: Request, res: Response, next: NextFunction) { try { noStore(res); const result = await authorizedOAuthContext(req); if (!result.scopes.includes("openid")) throw AppError.forbidden("The access token does not include the openid permission", "INSUFFICIENT_SCOPE"); const claims: Record<string, unknown> = { sub: result.user.id }; if (result.scopes.includes("identity:read")) claims.user_id = result.user.id; if (result.scopes.includes("profile") || result.scopes.includes("profile:read")) Object.assign(claims, { name: result.user.displayName, preferred_username: result.user.username, picture: result.user.avatarUrl || `${(env.FRONTEND_URL.endsWith("/") ? env.FRONTEND_URL.slice(0, -1) : env.FRONTEND_URL)}/user.png` }); if (result.scopes.includes("email") || result.scopes.includes("email:read")) Object.assign(claims, { email: result.user.email, email_verified: result.user.verificationStatus === "VERIFIED" }); if (result.scopes.includes("account:read")) claims.subscription_tier = (await resolveSubscriptionEntitlement(result.user.id)).tier;
+    if (result.scopes.includes("age:read")) {
       const ageContext = result.user.dateOfBirth ? getCurrentAge(result.user.dateOfBirth, new Date(), result.user.timezone || "UTC") : null;
       Object.assign(claims, {
         age_known: Boolean(ageContext),
