@@ -45,13 +45,14 @@ export const authService = {
     return { user, ...tokens };
   },
 
-  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string }, ctx: RequestContext) {
+  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string; timezone?: string }, ctx: RequestContext) {
     const user = await userRepository.findById(userId);
     if (!user) throw AppError.notFound("User not found");
     if (user.dateOfBirth) throw AppError.conflict("Your date of birth is already saved. Contact MAX Support if it needs correction.", "DATE_OF_BIRTH_ALREADY_SET");
-    const dateOfBirth = parseDateOfBirth(input.dateOfBirth, new Date(), user.timezone || "UTC");
+    const accountTimezone = user.timezone || input.timezone || "UTC";
+    const dateOfBirth = parseDateOfBirth(input.dateOfBirth, new Date(), accountTimezone);
     if (!dateOfBirth) throw AppError.badRequest("Enter a valid date of birth that is not in the future.", "INVALID_DATE_OF_BIRTH");
-    const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), user.timezone || "UTC");
+    const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), accountTimezone);
     const existingConsent = await prisma.familyConsentRequest.findUnique({ where: { childUserId: userId } });
     const hasApprovedConsent = existingConsent?.status === "APPROVED";
     let parentalApprovalRequired = false;
@@ -68,6 +69,7 @@ export const authService = {
     }
     const updated = await userRepository.update(userId, {
       dateOfBirth,
+      ...(!user.timezone && input.timezone ? { timezone: input.timezone } : {}),
       ...(parentalApprovalRequired ? { status: "PENDING_PARENTAL_APPROVAL" as const } : {}),
     });
     await auditService.record("PROFILE_UPDATED", {
