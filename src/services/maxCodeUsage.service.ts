@@ -115,7 +115,7 @@ export const maxCodeUsageService = {
     return prisma.$transaction(async (tx) => {
       const event = await tx.maxCodeUsageEvent.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
       if (!event || event.status !== "CONSUMED") return { released: false, reason: "NOT_CONSUMED" };
-      const marked = await tx.maxCodeUsageEvent.updateMany({ where: { id: event.id, status: "CONSUMED" }, data: { status: "REFUNDED_SYSTEM_ERROR" } });
+      const marked = await tx.maxCodeUsageEvent.updateMany({ where: { id: event.id, status: "CONSUMED" }, data: { status: "REFUNDED_ERROR" } });
       if (marked.count !== 1) return { released: false, reason: "ALREADY_SETTLED" };
       await tx.maxCodeUsagePeriod.update({ where: { id: event.periodId }, data: { usedRequests: { decrement: 1 } } });
       return { released: true };
