@@ -55,6 +55,12 @@ export const authService = {
     const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), accountTimezone);
     const existingConsent = await prisma.familyConsentRequest.findUnique({ where: { childUserId: userId } });
     const hasApprovedConsent = existingConsent?.status === "APPROVED";
+    if (age >= 18 && existingConsent?.status === "PENDING") {
+      await prisma.familyConsentRequest.updateMany({
+        where: { id: existingConsent.id, status: "PENDING" },
+        data: { status: "EXPIRED" },
+      });
+    }
     let parentalApprovalRequired = false;
     let parentalApprovalGraceUntil: Date | null = null;
     const parentalApprovalMode = input.parentalApprovalMode === "CONTINUE_7_DAYS" ? "CONTINUE_7_DAYS" : "VERIFY_NOW";
@@ -77,6 +83,7 @@ export const authService = {
       ...(!user.timezone && input.timezone ? { timezone: input.timezone } : {}),
       parentalApprovalGraceUntil,
       ...(parentalApprovalRequired && parentalApprovalMode === "VERIFY_NOW" ? { status: "PENDING_PARENTAL_APPROVAL" as const } : {}),
+      ...(!parentalApprovalRequired && user.status === "PENDING_PARENTAL_APPROVAL" ? { status: "ACTIVE" as const } : {}),
     });
     await auditService.record("PROFILE_UPDATED", {
       userId,
