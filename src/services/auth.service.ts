@@ -45,7 +45,7 @@ export const authService = {
     return { user, ...tokens };
   },
 
-  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string; timezone?: string }, ctx: RequestContext) {
+  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string; timezone?: string; parentalApprovalMode?: "VERIFY_NOW" | "CONTINUE_7_DAYS" }, ctx: RequestContext) {
     const user = await userRepository.findById(userId);
     if (!user) throw AppError.notFound("User not found");
     if (user.dateOfBirth) throw AppError.conflict("Your date of birth is already saved. Contact MAX Support if it needs correction.", "DATE_OF_BIRTH_ALREADY_SET");
@@ -56,6 +56,8 @@ export const authService = {
     const existingConsent = await prisma.familyConsentRequest.findUnique({ where: { childUserId: userId } });
     const hasApprovedConsent = existingConsent?.status === "APPROVED";
     let parentalApprovalRequired = false;
+    let parentalApprovalGraceUntil: Date | null = null;
+    const parentalApprovalMode = input.parentalApprovalMode === "CONTINUE_7_DAYS" ? "CONTINUE_7_DAYS" : "VERIFY_NOW";
     if (age < 18 && !hasApprovedConsent) {
       if (!input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for an account under 18.", "PARENTAL_EMAIL_REQUIRED");
       if (input.parentEmail.trim().toLowerCase() === user.email.toLowerCase()) throw AppError.badRequest("Use a parent or guardian email address, not your own.", "INVALID_PARENT_EMAIL");
@@ -66,20 +68,24 @@ export const authService = {
         ageGroup: ageGroup as "UNDER_16" | "AGE_16_17",
       });
       parentalApprovalRequired = true;
+      if (parentalApprovalMode === "CONTINUE_7_DAYS") {
+        parentalApprovalGraceUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      }
     }
     const updated = await userRepository.update(userId, {
       dateOfBirth,
       ...(!user.timezone && input.timezone ? { timezone: input.timezone } : {}),
-      ...(parentalApprovalRequired ? { status: "PENDING_PARENTAL_APPROVAL" as const } : {}),
+      parentalApprovalGraceUntil,
+      ...(parentalApprovalRequired && parentalApprovalMode === "VERIFY_NOW" ? { status: "PENDING_PARENTAL_APPROVAL" as const } : {}),
     });
     await auditService.record("PROFILE_UPDATED", {
       userId,
       ipAddress: ctx.ipAddress,
       userAgent: ctx.userAgent,
-      metadata: { dateOfBirthAdded: true, ageGroupAtDeclaration: ageGroup, parentalApprovalRequired },
+      metadata: { dateOfBirthAdded: true, ageGroupAtDeclaration: ageGroup, parentalApprovalRequired, parentalApprovalMode, gracePeriodDays: parentalApprovalGraceUntil ? 7 : 0 },
     });
-    if (parentalApprovalRequired) await deviceService.revokeAllSessions(userId);
-    return { user: updated, parentalApprovalRequired };
+    if (parentalApprovalRequired && parentalApprovalMode === "VERIFY_NOW") await deviceService.revokeAllSessions(userId);
+    return { user: updated, parentalApprovalRequired, parentalApprovalGraceUntil, accountAccessMode: parentalApprovalRequired ? parentalApprovalMode : "NORMAL" };
   },
 
   async login(identifier: string, password: string, ctx: RequestContext, rememberMe = true, mfaCode?: string) {
