@@ -35,4 +35,11 @@ describe("MAX Auth date-of-birth age calculation", () => {
     expect(getAgeGroup(17)).toBe("AGE_16_17");
     expect(getAgeGroup(18)).toBe("AGE_18_PLUS");
   });
+  it("uses the account timezone at the birthday boundary", () => {
+    const instant = new Date("2026-12-30T23:30:00.000Z");
+    const dob = parseDateOfBirth("2008-12-31", instant, "Africa/Lagos")!;
+    expect(dob).not.toBeNull();
+    expect(calculateAge(dob, instant, "Africa/Lagos")).toBe(18);
+    expect(calculateAge(dob, instant, "UTC")).toBe(17);
+  });
 });
