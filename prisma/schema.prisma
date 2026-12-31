@@ -177,6 +177,7 @@ model User {
   regionChangeEmails RegionChangeEmail[]
   language           String?            @db.VarChar(10)
   timezone           String?            @db.VarChar(64)
+  dateOfBirth        DateTime?          @db.Date
   subscriptionTier   SubscriptionTier   @default(FREE)
   verificationStatus VerificationStatus @default(UNVERIFIED)
   status             AccountStatus      @default(ACTIVE)
