@@ -45,6 +45,40 @@ export const authService = {
     return { user, ...tokens };
   },
 
+  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string }, ctx: RequestContext) {
+    const user = await userRepository.findById(userId);
+    if (!user) throw AppError.notFound("User not found");
+    if (user.dateOfBirth) throw AppError.conflict("Your date of birth is already saved. Contact MAX Support if it needs correction.", "DATE_OF_BIRTH_ALREADY_SET");
+    const dateOfBirth = parseDateOfBirth(input.dateOfBirth, new Date(), user.timezone || "UTC");
+    if (!dateOfBirth) throw AppError.badRequest("Enter a valid date of birth that is not in the future.", "INVALID_DATE_OF_BIRTH");
+    const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), user.timezone || "UTC");
+    const existingConsent = await prisma.familyConsentRequest.findUnique({ where: { childUserId: userId } });
+    const hasApprovedConsent = existingConsent?.status === "APPROVED";
+    let parentalApprovalRequired = false;
+    if (age < 18 && !hasApprovedConsent) {
+      if (!input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for an account under 18.", "PARENTAL_EMAIL_REQUIRED");
+      await familyService.createParentalConsentRequest({
+        childUserId: user.id,
+        childName: user.displayName || user.fullName || user.username,
+        parentEmail: input.parentEmail,
+        ageGroup: ageGroup as "UNDER_16" | "AGE_16_17",
+      });
+      parentalApprovalRequired = true;
+    }
+    const updated = await userRepository.update(userId, {
+      dateOfBirth,
+      ...(parentalApprovalRequired ? { status: "PENDING_PARENTAL_APPROVAL" as const } : {}),
+    });
+    await auditService.record("PROFILE_UPDATED", {
+      userId,
+      ipAddress: ctx.ipAddress,
+      userAgent: ctx.userAgent,
+      metadata: { dateOfBirthAdded: true, ageGroupAtDeclaration: ageGroup, parentalApprovalRequired },
+    });
+    if (parentalApprovalRequired) await deviceService.revokeAllSessions(userId);
+    return { user: updated, parentalApprovalRequired };
+  },
+
   async login(identifier: string, password: string, ctx: RequestContext, rememberMe = true, mfaCode?: string) {
     const user = await userRepository.findByIdentifier(identifier);
     if (!user) { await verifyPassword("$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$invalidinvalidinvalidinvalid", password).catch(() => undefined); throw AppError.unauthorized("Invalid email/username or password", "INVALID_CREDENTIALS"); }
