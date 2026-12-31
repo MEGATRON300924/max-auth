@@ -95,6 +95,16 @@ export const authService = {
     // alone can reveal whether an account is awaiting parental approval or inactive.
     const validPassword = await verifyPassword(user.passwordHash, password);
     if (!validPassword) { await auditService.recordLogin({ userId: user.id, success: false, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, reason: "invalid_password" }); await auditService.record("LOGIN_FAILED", { userId: user.id, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent }); throw AppError.unauthorized("Invalid email/username or password", "INVALID_CREDENTIALS"); }
+    if (user.status === "ACTIVE" && user.parentalApprovalGraceUntil && user.parentalApprovalGraceUntil <= new Date()) {
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.user.updateMany({ where: { id: user.id, status: "ACTIVE", parentalApprovalGraceUntil: { lte: now } }, data: { status: "DEACTIVATED", parentalApprovalGraceUntil: null } }),
+        prisma.session.updateMany({ where: { userId: user.id, isRevoked: false }, data: { isRevoked: true, revokedAt: now } }),
+        prisma.oAuthAccessToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+        prisma.oAuthRefreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+      ]);
+      throw AppError.forbidden("The seven-day parental approval period has ended. Ask your parent or guardian to contact MAX Support.", "PARENTAL_APPROVAL_EXPIRED");
+    }
     if (user.status !== "ACTIVE") { await auditService.recordLogin({ userId: user.id, success: false, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, reason: `account_${user.status.toLowerCase()}` }); if (user.status === "PENDING_PARENTAL_APPROVAL") throw AppError.forbidden("Your MAX Account is waiting for parent or guardian approval.", "PARENTAL_APPROVAL_PENDING"); throw AppError.forbidden("This account is not active", "ACCOUNT_NOT_ACTIVE"); }
     await mfaService.verifyLoginFactor(user.id, mfaCode);
     const device = await deviceService.identifyOrCreateDevice(user.id, ctx, ctx.clientHint);
