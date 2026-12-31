@@ -108,10 +108,10 @@ export const familyService = {
         throw AppError.conflict("This approval request has already been handled.", "PARENTAL_APPROVAL_ALREADY_HANDLED");
       }
       const activated = await tx.user.updateMany({
-        where: { id: current.childUserId, status: "PENDING_PARENTAL_APPROVAL" },
-        data: { status: "ACTIVE" },
+        where: { id: current.childUserId, status: { in: ["ACTIVE", "PENDING_PARENTAL_APPROVAL"] } },
+        data: { status: "ACTIVE", parentalApprovalGraceUntil: null },
       });
-      if (activated.count !== 1) throw AppError.conflict("The child account is no longer awaiting parental approval.", "CHILD_ACCOUNT_STATUS_CHANGED");
+      if (activated.count !== 1) throw AppError.conflict("The child account is no longer eligible for parental approval.", "CHILD_ACCOUNT_STATUS_CHANGED");
     });
     return { approved: true, childUserId: record.childUserId };
   },
@@ -130,7 +130,7 @@ export const familyService = {
       if (claimed.count !== 1) {
         throw AppError.conflict("This approval request has already been handled.", "PARENTAL_APPROVAL_ALREADY_HANDLED");
       }
-      await tx.user.update({ where: { id: record.childUserId }, data: { status: "DEACTIVATED" } });
+      await tx.user.update({ where: { id: record.childUserId }, data: { status: "DEACTIVATED", parentalApprovalGraceUntil: null } });
     });
     return { declined: true };
   }
