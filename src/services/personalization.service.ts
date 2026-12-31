@@ -72,7 +72,7 @@ export const personalizationService = {
 
     if (!user || user.status !== "ACTIVE") throw AppError.notFound("Active MAX Account not found");
 
-    const ageContext = user.dateOfBirth ? getCurrentAge(user.dateOfBirth) : null;
+    const ageContext = user.dateOfBirth ? getCurrentAge(user.dateOfBirth, new Date(), user.timezone || 'UTC') : null;
     const consent = user.familyConsentAsChild[0] ?? null;
 
     return {
