@@ -91,9 +91,9 @@ export const personalizationService = {
       },
       childSafety: {
         ageKnown: Boolean(ageContext),
-        isMinor: ageContext ? ageContext.age < 18 : null,
+        isMinor: ageContext ? ageContext.age < 18 : Boolean(consent),
         age: ageContext?.age ?? null,
-        ageGroup: ageContext?.ageGroup ?? "UNKNOWN",
+        ageGroup: ageContext?.ageGroup ?? consent?.ageGroup ?? "UNKNOWN",
         parentalConsentStatus: consent?.status ?? "NOT_APPLICABLE",
         guardianAccountLinked: Boolean(consent?.parentUserId),
         consentApprovedAt: consent?.approvedAt?.toISOString() || null,
