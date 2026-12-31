@@ -13,7 +13,7 @@ function calendarDate(now: Date, timeZone = "UTC") {
 
 /** Parse a date-only DOB without timezone shifts and reject impossible/future dates. */
 export function parseDateOfBirth(value: unknown, today = new Date(), timeZone = "UTC"): Date | null {
-  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year, month, day] = value.split("-").map(Number);
   if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const dob = new Date(Date.UTC(year, month - 1, day));
