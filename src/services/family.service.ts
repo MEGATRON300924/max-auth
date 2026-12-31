@@ -22,7 +22,7 @@ function maskEmail(email: string) {
 }
 
 export const familyService = {
-  async createParentalConsentRequest(input: { childUserId: string; childName: string; parentEmail: string; ageGroup: MinorAgeGroup }) {
+  async createParentalConsentRequest(input: { childUserId: string; childName: string; parentEmail: string; ageGroup: MinorAgeGroup; requestedProduct?: string }) {
     const token = generateOpaqueToken();
     const tokenHash = digest(token);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -31,11 +31,11 @@ export const familyService = {
     if (existing) {
       await prisma.familyConsentRequest.update({
         where: { childUserId: input.childUserId },
-        data: { parentEmail, ageGroup: input.ageGroup, tokenHash, status: "PENDING", expiresAt, approvedAt: null, rejectedAt: null, parentUserId: null }
+        data: { parentEmail, requestedProduct: input.requestedProduct?.slice(0, 80) || "MAX Auth", ageGroup: input.ageGroup, tokenHash, status: "PENDING", expiresAt, approvedAt: null, rejectedAt: null, parentUserId: null }
       });
     } else {
       await prisma.familyConsentRequest.create({
-        data: { childUserId: input.childUserId, parentEmail, ageGroup: input.ageGroup, tokenHash, expiresAt }
+        data: { childUserId: input.childUserId, parentEmail, requestedProduct: input.requestedProduct?.slice(0, 80) || "MAX Auth", ageGroup: input.ageGroup, tokenHash, expiresAt }
       });
     }
 
@@ -67,7 +67,7 @@ export const familyService = {
       throw AppError.badRequest("This approval link is invalid, expired, or already used.", "PARENTAL_APPROVAL_LINK_INVALID");
     }
     const childName = record.childUser.displayName || record.childUser.fullName || record.childUser.username;
-    return { childName, ageGroup: record.ageGroup, expiresAt: record.expiresAt, parentEmail: maskEmail(record.parentEmail) };
+    return { childName, requestedProduct: record.requestedProduct || "MAX Auth", ageGroup: record.ageGroup, expiresAt: record.expiresAt, parentEmail: maskEmail(record.parentEmail) };
   },
 
   async approve(rawToken: string, options: { parentUserId?: string; guardianAttestation: boolean }) {
