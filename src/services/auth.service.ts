@@ -19,9 +19,9 @@ const PASSWORD_HISTORY_LIMIT = 5;
 
 export const authService = {
   async register(input: { username: string; email: string; password: string; fullName: string; displayName: string; ageConfirmed: true; dateOfBirth: string; parentEmail?: string; country?: string; language?: string; timezone?: string; rememberMe?: boolean; oauthRequestToken?: string }, ctx: RequestContext) {
-    const dateOfBirth = parseDateOfBirth(input.dateOfBirth);
+    const dateOfBirth = parseDateOfBirth(input.dateOfBirth, new Date(), input.timezone);
     if (!dateOfBirth) throw AppError.badRequest("Enter a valid date of birth that is not in the future.", "INVALID_DATE_OF_BIRTH");
-    const { age, ageGroup } = getCurrentAge(dateOfBirth);
+    const { age, ageGroup } = getCurrentAge(dateOfBirth, new Date(), input.timezone);
     if (age < 18 && !input.parentEmail) throw AppError.badRequest("A parent or guardian email is required for accounts under 18.", "PARENTAL_EMAIL_REQUIRED");
     if (input.parentEmail && input.parentEmail.trim().toLowerCase() === input.email.trim().toLowerCase()) throw AppError.badRequest("Use a parent or guardian email address, not your own.", "INVALID_PARENT_EMAIL");
     const email = input.email.trim().toLowerCase();
