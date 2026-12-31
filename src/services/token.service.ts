@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { prisma } from "../database/prisma";
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../security/jwt";
 import { hashToken } from "../security/tokens";
 import { sessionRepository } from "../repositories/session.repository";
@@ -65,6 +66,16 @@ export const tokenService = {
     }
     const user = await userRepository.findById(session.userId);
     if (!user || user.status !== "ACTIVE") throw AppError.unauthorized("Account is not active");
+    if (user.parentalApprovalGraceUntil && user.parentalApprovalGraceUntil <= new Date()) {
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.user.updateMany({ where: { id: user.id, status: "ACTIVE", parentalApprovalGraceUntil: { lte: now } }, data: { status: "DEACTIVATED", parentalApprovalGraceUntil: null } }),
+        prisma.session.updateMany({ where: { userId: user.id, isRevoked: false }, data: { isRevoked: true, revokedAt: now } }),
+        prisma.oAuthAccessToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+        prisma.oAuthRefreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } }),
+      ]);
+      throw AppError.forbidden("The seven-day parental approval period has ended. Ask your parent or guardian to contact MAX Support.", "PARENTAL_APPROVAL_EXPIRED");
+    }
     return this.issueTokenPair(user, { deviceId: session.deviceId ?? undefined, ipAddress: ctx.ipAddress, userAgent: ctx.userAgent, rememberMe: payload.rememberMe, familyId: session.familyId, absoluteExpiresAt: session.absoluteExpiresAt });
   },
   async revokeByRawRefreshToken(rawRefreshToken: string) { const tokenHash = hashToken(rawRefreshToken); const session = await sessionRepository.findByRefreshTokenHash(tokenHash); if (session && !session.isRevoked) await sessionRepository.revoke(session.id); },
