@@ -35,6 +35,7 @@ export const setDateOfBirthSchema = z.object({
     ageConfirmed: z.literal(true),
     parentEmail: z.string().trim().email().max(255).optional(),
     timezone: z.string().max(64).optional(),
+    parentalApprovalMode: z.enum(["VERIFY_NOW", "CONTINUE_7_DAYS"]).optional(),
   }),
 });
 
