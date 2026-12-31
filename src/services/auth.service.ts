@@ -45,7 +45,7 @@ export const authService = {
     return { user, ...tokens };
   },
 
-  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string; timezone?: string; parentalApprovalMode?: "VERIFY_NOW" | "CONTINUE_7_DAYS" }, ctx: RequestContext) {
+  async setDateOfBirth(userId: string, input: { dateOfBirth: string; ageConfirmed: true; parentEmail?: string; timezone?: string; parentalApprovalMode?: "VERIFY_NOW" | "CONTINUE_7_DAYS"; requestedProduct?: string }, ctx: RequestContext) {
     const user = await userRepository.findById(userId);
     if (!user) throw AppError.notFound("User not found");
     if (user.dateOfBirth) throw AppError.conflict("Your date of birth is already saved. Contact MAX Support if it needs correction.", "DATE_OF_BIRTH_ALREADY_SET");
@@ -72,6 +72,7 @@ export const authService = {
         childName: user.displayName || user.fullName || user.username,
         parentEmail: input.parentEmail,
         ageGroup: ageGroup as "UNDER_16" | "AGE_16_17",
+        requestedProduct: input.requestedProduct,
       });
       parentalApprovalRequired = true;
       if (parentalApprovalMode === "CONTINUE_7_DAYS") {
