@@ -28,6 +28,7 @@ function browserOAuthCookie(req: Request): string {
 // not first-party session JWTs. Keep native MAX Auth sessions on the existing
 // JWT path and introspect OAuth tokens before exposing connected-account data.
 const MAX_CHAT_CLIENT_ID = "max_client_OHnbfpb_bEfwe1z9";
+const MAX_NATIVE_CLIENT_IDS = new Set(["max_client_MK-upBUW5g5FTqiI"]);
 const READ_SCOPE = "connected-apps:read";
 const WRITE_SCOPE = "connected-apps:write";
 
@@ -63,7 +64,7 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
     // Connected-account access from the webchat is deliberately limited to
     // the official MAX Chat OAuth client. Other OAuth applications must not
     // inherit the user's linked provider credentials.
-    if (oauth.client_id !== MAX_CHAT_CLIENT_ID) {
+    if (oauth.client_id !== MAX_CHAT_CLIENT_ID && !MAX_NATIVE_CLIENT_IDS.has(oauth.client_id)) {
       return next(AppError.forbidden("Connected accounts are only available to the authenticated MAX Chat application.", "CONNECTED_ACCOUNT_CLIENT_FORBIDDEN"));
     }
 
