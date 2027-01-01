@@ -82,6 +82,19 @@ describe("authenticateConnectedAccounts", () => {
     expect(next).toHaveBeenCalledWith();
   });
 
+  it("accepts the registered MAX native mobile OAuth client", async () => {
+    introspectMock.mockResolvedValue({
+      ...activeChatToken,
+      client_id: "max_client_MK-upBUW5g5FTqiI",
+      scopes: ["connected-apps:read", "connected-apps:write"],
+    });
+    const req = request("native-opaque-token");
+    const next = jest.fn();
+    await authenticateConnectedAccounts(req, response(), next);
+    expect((req as any).user.sessionId).toBe("oauth:max_client_MK-upBUW5g5FTqiI");
+    expect(next).toHaveBeenCalledWith();
+  });
+
   it("rejects OAuth tokens issued to other applications", async () => {
     introspectMock.mockResolvedValue({ ...activeChatToken, client_id: "another-client" });
     const next = jest.fn();
