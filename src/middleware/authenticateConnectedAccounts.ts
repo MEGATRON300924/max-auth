@@ -61,9 +61,9 @@ export async function authenticateConnectedAccounts(req: Request, res: Response,
       return next(AppError.unauthorized("Invalid or expired access token", "INVALID_TOKEN"));
     }
 
-    // Connected-account access from the webchat is deliberately limited to
-    // the official MAX Chat OAuth client. Other OAuth applications must not
-    // inherit the user's linked provider credentials.
+    // Connected-account access is deliberately limited to the official MAX Chat
+    // and registered MAX native app OAuth clients. Other OAuth applications
+    // must not inherit the user's linked provider credentials.
     if (oauth.client_id !== MAX_CHAT_CLIENT_ID && !MAX_NATIVE_CLIENT_IDS.has(oauth.client_id)) {
       return next(AppError.forbidden("Connected accounts are only available to the authenticated MAX Chat application.", "CONNECTED_ACCOUNT_CLIENT_FORBIDDEN"));
     }
